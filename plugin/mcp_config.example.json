@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "studio": {
+      "command": "node",
+      "args": [
+        "/ABSOLUTE/PATH/TO/content-factory/mcp_app/server.mjs"
+      ]
+    }
+  }
+}

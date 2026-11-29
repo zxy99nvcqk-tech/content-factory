@@ -1,0 +1,97 @@
+paths:
+  content_output_root: 'F:\_内容生产'
+  subdirs:
+    briefs: '00_情报与选题库'
+    x_articles: '01_X推特长文'
+    xhs_video: '02_小红书\视频主线'
+    xhs_image: '02_小红书\图文辅线'
+    wechat: '03_微信公众号'
+    review: '04_总览验收台'
+
+collection:
+  windows_days: [7, 15, 30, 90, 180]
+  min_target_per_platform: 4
+  ideal_target_per_platform: 7
+  max_per_platform: 10
+  max_per_author: 2
+  max_single_type_ratio: 0.5
+  jaccard_dedup_threshold: 0.72
+  min_body_chars: 40
+  x_language_ratio:
+    en: 0.7
+    zh: 0.3
+  reddit_languages: ['en']
+
+anti_entertainment_blacklist:
+  zh:
+    - '转发抽奖'
+    - '抽个奖'
+    - '关注并转发'
+    - '蹲一个'
+    - '明星八卦'
+    - '塌房'
+    - '恋情曝光'
+    - '今日份开心'
+    - '每日心灵鸡汤'
+    - '早安正能量'
+    - '晚安语录'
+    - '纯属娱乐'
+    - '搞笑段子'
+    - '沙雕日常'
+    - '好物分享拼多多'
+    - '无脑冲'
+    - '宝子们闭眼入'
+    - '微商代理'
+  en:
+    - 'giveaway'
+    - 'retweet to win'
+    - 'follow and rt'
+    - 'celebrity gossip'
+    - 'meme dump'
+    - 'shitpost'
+    - 'daily horoscope'
+    - 'astrology sign'
+    - 'good morning quote'
+    - 'motivational quote of the day'
+
+monid:
+  endpoints:
+    x_search:
+      provider: 'anyapi'
+      endpoint: '/twitter.search'
+      route: 'lynx'
+      queryType: 'Latest'
+    x_article_fallback:
+      provider: 'anyapi'
+      endpoint: '/twitter.article'
+      route: 'capybara'
+    xhs_search:
+      provider: 'everyinfra'
+      endpoint: '/xiaohongshu/search'
+      sort: 'newest'
+    xhs_detail:
+      provider: 'everyinfra'
+      endpoint: '/xiaohongshu/note'
+    reddit_search:
+      provider: 'everyinfra'
+      endpoint: '/reddit/search'
+      sort: 'relevance'
+      limit: 20
+    reddit_comments:
+      provider: 'anyapi'
+      endpoint: '/reddit.post_comments'
+      route: 'bison'
+    wechat_search:
+      provider: 'everyinfra'
+      endpoint: '/wechat_oa/article_search'
+      category: 'LATEST'
+      limit: 20
+    wechat_detail:
+      provider: 'everyinfra'
+      endpoint: '/wechat_oa/article_detail'
+
+typefully:
+  base_url: 'https://api.typefully.com/v2'
+  social_set_id: 346439
+  username: 'CultivPath'
+  allow_auto_publish: false

@@ -1,0 +1,159 @@
+# Content Factory · 纯本地全链路内容生产系统
+
+一套面向 AI 智能体与创作者的纯本地全链路内容生产工程：支持 **6 路渐进式全网情报采集**、**母素材提炼与人工把关**、**X 推特长文 / 小红书（视频主线与图文辅线）/ 微信公众号三线并发生产**、**Typefully 草稿箱安全推送**，以及 **MCP App 可视化控制面板**。
+
+> 如果你是其他 AI 智能体（如 Claude Code、Cursor、Codex、OpenClaw 或另一套 Antigravity 实例），请优先阅读根目录的 [`AGENTS.md`](./AGENTS.md) 获取标准化调用协议与命令行入口。
+
+---
+
+## 核心能力与架构
+
+```text
+content-factory/
+├── collectors/                  # 6 路渐进式采集器 (7d -> 15d -> 30d -> 90d -> 180d)
+│   ├── progressive_runner.py    # 并发采集总入口，输出 01_raw/ 与 collection_summary.json
+│   ├── x_collector.py           # X (Twitter) 采集 (Monid)
+│   ├── xhs_collector.py         # 小红书采集 (Monid)
+│   ├── reddit_collector.py      # Reddit 帖子与热评采集 (Monid)
+│   ├── wechat_collector.py      # 微信公众号文章采集 (Monid)
+│   ├── youtube_collector.py     # YouTube 搜索 + 字幕抓取 (yt-dlp + youtube-transcript-api)
+│   ├── github_collector.py      # GitHub 趋势与项目采集
+│   ├── monid_client.py          # Monid CLI 封装与重试
+│   └── common.py                # 清洗、反娱乐过滤、Jaccard 去重与路径配置
+├── publishers/                  # 多平台发布渲染与验收
+│   ├── wechat_html_renderer.py  # 小晚风格微信公众号移动端 HTML 一键复制渲染器
+│   ├── typefully_client.py      # Typefully API v2 客户端（仅存草稿，严禁自动发布）
+│   └── review_dashboard.py      # 生成单页暗色总览验收台 (*_review.html)
+├── workflows/                   # Antigravity Workflow 编排脚本
+│   ├── wf1_collect_and_brief.py # 第一阶段：查询词裂变 -> 6路采集 -> 清洗 -> 02_brief.md
+│   └── wf2_produce_and_push.py  # 第二阶段：热同步对标库 -> 三线并发创作 -> review.html
+├── scripts/
+│   └── sync_x_writing_agent.py  # 只读热同步 X 写作对标库到 vendor/x-writing-agent
+├── mcp_app/                     # MCP Server + 可视化前端控制面板 (open_content_studio)
+├── config/
+│   ├── pipeline_config.yaml     # 采集时间窗、反娱乐黑名单、Monid 端点与输出目录配置
+│   └── monid_schemas.json       # Monid 端点 Schema 参考
+├── plugin/                      # Antigravity 插件与 /produce Skill 备份模板
+├── .env.example                 # 环境变量模板（真实 .env 已被 .gitignore 忽略）
+├── requirements.txt             # Python 依赖清单
+└── AGENTS.md                    # 跨智能体调用协议与 CLI 速查手册
+```
+
+---
+
+## 快速部署
+
+### 1. 安装 Python 依赖
+
+建议使用 Python 3.11+：
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. 安装外部 CLI 依赖
+
+- **Monid CLI**（用于 X / 小红书 / Reddit / 公众号采集）：
+  ```bash
+  npm install -g @monid-ai/cli
+  ```
+- **MCP 控制面板依赖**（如需在 Antigravity / Claude Desktop / Cursor 中挂载 MCP Server）：
+  ```bash
+  cd mcp_app
+  npm install
+  ```
+
+### 3. 配置 `.env`
+
+复制 `.env.example` 为 `.env` 并填入你自己的密钥（`.env` 不会被提交到 Git）：
+
+```env
+MONID_API_KEY=你的_monid_api_key
+TYPEFULLY_API_KEY=你的_typefully_api_key
+TYPEFULLY_SOCIAL_SET_ID=你的_social_set_id
+GITHUB_X_WRITING_PAT=你的_github_pat（仅需拉取私有对标库时填写）
+CONTENT_OUTPUT_ROOT=F:\_内容生产
+```
+
+> 跨平台/其他机器使用时，可通过 `CONTENT_OUTPUT_ROOT` 覆盖默认产出根目录（也可在 `config/pipeline_config.yaml` 中调整）。
+
+---
+
+## 独立 CLI 用法（不依赖特定框架）
+
+所有核心能力均可通过标准命令行直接调用，任意智能体或自动化脚本皆可复用：
+
+### 1. 运行 6 路渐进式采集
+
+```bash
+python -m collectors.progressive_runner \
+  --idea "AI Agent 本地内容生产工作流" \
+  --run-id "20261129_ai_agent_workflow"
+```
+
+可选参数：
+- `--platforms x,github,reddit,youtube,xiaohongshu,wechat`：指定要采集的平台子集
+- `--queries-json '{"trend":[...],"workflow":[...],"pain_diff":[...]}'`：传入裂变后的精准查询词
+- `--out-dir <path>`：自定义原始 JSON 输出目录
+
+### 2. 热同步 X 写作对标库（可选）
+
+```bash
+python scripts/sync_x_writing_agent.py --json
+```
+
+### 3. 微信公众号 HTML 渲染（小晚风格一键复制）
+
+```bash
+python publishers/wechat_html_renderer.py \
+  --input path/to/article.md \
+  --output path/to/wechat_paste.html
+```
+
+支持三种同字号强调语法：
+- `**黑粗主判断**`
+- `` `橙色概念` ``
+- `__橙细下划线短动作__`
+- `## 大章标题 | EN LABEL`
+
+### 4. 推送 X 长文到 Typefully 草稿箱（只存草稿）
+
+```bash
+python publishers/typefully_client.py \
+  --title "文章标题" \
+  --article path/to/article.md \
+  --cover path/to/cover.png \
+  --out path/to/typefully_draft.json
+```
+
+### 5. 生成总览验收台
+
+```bash
+python publishers/review_dashboard.py --run-id "20261129_ai_agent_workflow"
+```
+
+---
+
+## 作为 MCP Server 接入其他智能体
+
+`mcp_app/server.mjs` 是一个标准 stdio MCP Server，可在任何支持 MCP 的客户端（Claude Desktop、Cursor、Claude Code、Antigravity 等）中注册：
+
+```json
+{
+  "mcpServers": {
+    "content-factory-studio": {
+      "command": "node",
+      "args": ["/absolute/path/to/content-factory/mcp_app/server.mjs"]
+    }
+  }
+}
+```
+
+如果使用 Antigravity，可将 [`plugin/`](./plugin) 目录复制到本地插件目录，并修改 `plugin/mcp_config.json` 与 `plugin/skills/produce/SKILL.md` 中的仓库路径即可启用 `/produce` 快捷指令。
+
+---
+
+## 安全说明
+
+- `.env`、`vendor/`、`node_modules/`、`__pycache__/` 均已加入 `.gitignore`，严禁将个人密钥或私有语料提交至仓库。
+- `publishers/typefully_client.py` 强制省略 `publish_at` 字段，确保只写入未发布草稿箱，绝不自动公开发布。

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "content-factory",
+  "displayName": "内容工厂",
+  "version": "1.0.0",
+  "description": "纯本地全链路内容生产系统：6 路渐进式情报采集、人工交互把关、X/小红书/公众号三线并发生产与可视化控制面板。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "/produce AI Agent 本地工作流最新玩法",
+    "打开内容工厂面板查看历史选题与成品",
+    "同步最新的 X 对标文章库并检查系统状态"
+  ]
+}

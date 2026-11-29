@@ -1,0 +1,1007 @@
+{
+  "anyapi:/twitter.search": {
+    "provider": "anyapi",
+    "providerName": "AnyAPI",
+    "endpoint": "/twitter.search",
+    "description": "Search X (Twitter) with full advanced-search syntax (operators like from:, since:, until:, min_faves: work inline in the query) and get structured tweets with text, author, engagement, and cursor pagination. Every call returns one full native page of about 20 tweets; follow nextCursor for more. For a window with clock times use `since_time:` / `until_time:` (epoch seconds), e.g. `since_time:1795168800 until_time:1795172400` for 2026-11-20 10:00 to 11:00 UTC: on `Latest` every post is inside the window, on each page. A time on `until:` is usually dropped on `Latest` (`until:2026-11-20_11:00:00_UTC` stops at 2026-11-20 00:00 UTC), so a window inside one day comes back HTTP 200 with no items though posts exist, and a longer one loses its last day. A date alone (`until:2026-11-20`) is not read as a UTC day and `until:` then includes that day, so posts dated after it come back. `Top` is not ordered by likes, can return posts below a `min_faves:` floor and posts outside the window: use `Latest` when the bounds must hold, or filter each item on `createdUtc` (epoch seconds) and `likeCount`. Even on the default route a post need not contain every word of the query (`product photography listing images` returned 7 of 20 posts with all four words): check each item's `text` before counting it as a match; there is no relevance score. A post that shares an X Article (long-form post) carries only the article's link in `text`, `https://x.com/i/article/<id>`, alone or after a line from the poster, and no title or body. The query can match words in the article that are not in `text`, so check such a post with `twitter.article` (pass its `url`), not on `text`.",
+    "summary": "Returns authorFollowers, authorId, authorImage, authorName, authorUsername, authorVerified, bookmarkCount, conversationId, createdUtc, id, inReplyToId, isReply, lang, likeCount, media, nextCursor, quoteCount, replyCount, retweetCount, text, url, viewCount.",
+    "method": "POST",
+    "input": {
+      "body": {
+        "x-anyapi-compat-inputs": {
+          "limit": {
+            "ignore": true
+          },
+          "lang": {
+            "template": " lang:{value}",
+            "fold_into": "query",
+            "wrap": true
+          },
+          "requireSinglePage": {
+            "ignore": true
+          },
+          "queryType": {
+            "template": " filter:{value}",
+            "fold_into": "query",
+            "values": {
+              "Photos": "images",
+              "Videos": "videos"
+            },
+            "wrap": true
+          }
+        },
+        "additionalProperties": false,
+        "title": "X / Twitter search input",
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "description": "Opaque pagination cursor from a previous response's nextCursor. Omit for the first page; pass it to fetch the next page of search results. Pages can overlap: a page may repeat items an earlier page returned and is billed like any other, so de-duplicate by item id and stop when a page adds no new id. Neither an empty `items` nor a `nextCursor` is proof on its own: one source has returned an empty page for a query another answered with posts, and a source can return a `nextCursor` next to an empty page. An empty page is billed like any other, so stop paging at the first one; before reading an empty first page as no match, run the query once more without the cursor on another `route` (a cursor is refused, uncharged, on any route but the one that issued it).",
+            "type": "string"
+          },
+          "route": {
+            "description": "Upstream source to run on; omit for \"lynx\". giraffe ($0.00046 per call, 95.8% uptime); lynx ($0.00048 per call, 97.3% uptime); jackal ($0.00055 per call, 86.7% uptime); capybara ($0.0006 per call, 75.1% uptime); badger ($0.0021 per call, 77.9% uptime). A route can refuse an input it cannot apply with a 400 source_unknown (not charged): retry on another route, or omit that input. Route `badger` can fill a page with posts that hold only some of the query's words (a 6-word query returned 2 of 20 with all six, where `lynx` returned 9 of 9) and, with `Top`, posts about other names (`PayPal` returned `PayPay`). Route `giraffe` returns the links in `text` as `t.co` short links, an X Article's included, so an article post's `text` there is only a `t.co` link.",
+            "type": "string",
+            "enum": [
+              "giraffe",
+              "lynx",
+              "jackal",
+              "capybara",
+              "badger"
+            ]
+          },
+          "query": {
+            "description": "Search query using X (Twitter) advanced-search syntax. IMPORTANT: bare terms are ANDed - a tweet must contain EVERY word, so a list of loosely related keywords matches nothing; use one short phrase or OR between alternatives (e.g. 'anyapi OR getanyapi'). When an operator follows an OR list, put the list in parentheses, e.g. '(anyapi OR getanyapi) -filter:replies': without them X applies the operator to the last alternative only, so such a query still runs as X reads it and the response's hint carries the corrected query. You can embed X advanced-search operators directly in the query to filter results: from:username and to:username (author or recipient), since:YYYY-MM-DD and until:YYYY-MM-DD (date range), min_faves:N, min_retweets:N, min_replies:N (engagement floors), \"exact phrase\", -term to exclude, filter:media and filter:links and -filter:replies (content filters), lang:en, near:city, and geocode:lat,long,radius. Examples: 'from:OpenAI', 'AI agents min_faves:500 -filter:replies', 'nvidia since:2026-01-01 until:2026-03-01'. A query with no matches returns an empty items array; prefer the fewest words that identify the topic.",
+            "type": "string"
+          },
+          "queryType": {
+            "default": "Latest",
+            "description": "Which posts to return: 'Latest' (newest first, the default), 'Top' (most popular), 'Photos' (newest posts with images), or 'Videos' (newest posts with video). Photos and Videos search your query as written with filter:images or filter:videos added after it, so they cost the same as a Latest search.",
+            "type": "string",
+            "enum": [
+              "Latest",
+              "Top",
+              "Photos",
+              "Videos"
+            ]
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "example": {
+          "query": "openai"
+        }
+      },
+      "bodyType": "json"
+    },
+    "price": {
+      "type": "PER_UNIT_MATRIX",
+      "amount": {
+        "value": 0.00046,
+        "currency": "USD"
+      },
+      "selectors": [
+        {
+          "label": "Route",
+          "key": "route",
+          "in": "body"
+        }
+      ],
+      "variants": [
+        {
+          "when": {
+            "route": "giraffe"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00046,
+              "currency": "USD"
+            }
+          },
+          "label": "giraffe · 95.8% uptime · 1.3 s median"
+        },
+        {
+          "when": {
+            "route": "lynx"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00048,
+              "currency": "USD"
+            }
+          },
+          "label": "lynx · 97.3% uptime · 1.5 s median"
+        },
+        {
+          "when": {
+            "route": "jackal"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00055,
+              "currency": "USD"
+            }
+          },
+          "label": "jackal · 86.7% uptime · 1 s median"
+        },
+        {
+          "when": {
+            "route": "capybara"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0006,
+              "currency": "USD"
+            }
+          },
+          "label": "capybara · 75.1% uptime · 0.8 s median"
+        },
+        {
+          "when": {
+            "route": "badger"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0021,
+              "currency": "USD"
+            }
+          },
+          "label": "badger · 77.9% uptime · 1.1 s median"
+        },
+        {
+          "when": {
+            "route": false
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00048,
+              "currency": "USD"
+            }
+          },
+          "label": "default · lynx · 97.3% uptime · 1.5 s median"
+        }
+      ]
+    },
+    "docUrl": "",
+    "notes": [],
+    "tags": [
+      "no-markup"
+    ],
+    "categories": [
+      "anyapi",
+      "twitter"
+    ],
+    "metrics": {
+      "status": "healthy",
+      "runTimeMs": {
+        "p50": 4771,
+        "p95": 6976
+      }
+    },
+    "hints": {
+      "find other endpoints": "monid discover -q '<QUERY>'",
+      "run this endpoint": "monid run -p anyapi -e /twitter.search -i '<BODY>' --query '<QUERY_PARAMS>' --path '<PATH_PARAMS>'"
+    }
+  },
+  "anyapi:/twitter.article": {
+    "provider": "anyapi",
+    "providerName": "AnyAPI",
+    "endpoint": "/twitter.article",
+    "description": "Get a public X long-form article from its wrapper post URL, including its author, engagement, cover image, and structured content blocks.",
+    "summary": "Returns author, contentBlocks, coverImage, createdUtc, entities, height, id, image, inlineStyles, likes, previewText, quotes, replies, text, title, type, views, width.",
+    "method": "POST",
+    "input": {
+      "body": {
+        "additionalProperties": false,
+        "title": "X / Twitter Article input",
+        "type": "object",
+        "properties": {
+          "route": {
+            "description": "Upstream source to run on; omit for \"capybara\". capybara ($0.00049 per call, 99.9% uptime).",
+            "type": "string",
+            "enum": [
+              "capybara"
+            ]
+          },
+          "url": {
+            "pattern": "^https?://(?:(?:www|mobile)\\.)?(?:x\\.com|twitter\\.com)/(?:[A-Za-z0-9_]+|i/web)/status/[0-9]+/?(?:[?#].*)?$",
+            "description": "Canonical x.com or twitter.com URL of the public wrapper post for an X Article.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "example": {
+          "url": "https://x.com/Decentralisedco/status/1905545699552375179"
+        }
+      },
+      "bodyType": "json"
+    },
+    "price": {
+      "type": "PER_UNIT_MATRIX",
+      "amount": {
+        "value": 0.00049,
+        "currency": "USD"
+      },
+      "selectors": [
+        {
+          "label": "Route",
+          "key": "route",
+          "in": "body"
+        }
+      ],
+      "variants": [
+        {
+          "when": {
+            "route": "capybara"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00049,
+              "currency": "USD"
+            }
+          },
+          "label": "capybara · 99.9% uptime · 0.7 s median"
+        },
+        {
+          "when": {
+            "route": false
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00049,
+              "currency": "USD"
+            }
+          },
+          "label": "default · capybara · 99.9% uptime · 0.7 s median"
+        }
+      ]
+    },
+    "docUrl": "",
+    "notes": [],
+    "tags": [
+      "no-markup"
+    ],
+    "categories": [
+      "anyapi",
+      "twitter"
+    ],
+    "metrics": {
+      "status": "stable",
+      "runTimeMs": {
+        "p50": 2466,
+        "p95": 2780
+      }
+    },
+    "hints": {
+      "find other endpoints": "monid discover -q '<QUERY>'",
+      "run this endpoint": "monid run -p anyapi -e /twitter.article -i '<BODY>' --query '<QUERY_PARAMS>' --path '<PATH_PARAMS>'"
+    }
+  },
+  "everyinfra:/xiaohongshu/search": {
+    "provider": "everyinfra",
+    "providerName": "EveryInfra",
+    "endpoint": "/xiaohongshu/search",
+    "description": "Find Xiaohongshu notes on a topic, 20 per page.",
+    "summary": "Get title, body excerpt, like, save, comment and share counts, author and publish time. Narrow by content type, sort and date range. For the next page, send `next_page_token` back as `page_token`. Search text is an excerpt, not the full note. Returns id, url, title, text, like_count, collect_count, comment_count, share_count, posted_at, image_url, author_name, author_id, avatar_url, author_url, is_video, next_page_token, video_url, duration_sec, duration_seconds, poi_id, poi_name, images, is_goods_note, is_cooperation_note, author_is_verified, updated_at, author_red_id, video_width, video_height. Supports content_type, date_range, page_token, sort.",
+    "method": "POST",
+    "input": {
+      "body": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "date_range": {
+            "description": "Filters notes by publish time: any_time (no limit, the same as omitting it), last_24_hours (the past 24 hours), last_7_days (the past 7 days), last_30_days (the past month), last_6_months (the past six months) or last_1_year (the past year). These two values work in synchronous calls only. Keep the same value while paging. One of: any_time, last_1_year, last_24_hours, last_30_days, last_6_months, last_7_days.",
+            "type": "string",
+            "enum": [
+              "any_time",
+              "last_1_year",
+              "last_24_hours",
+              "last_30_days",
+              "last_6_months",
+              "last_7_days"
+            ]
+          },
+          "content_type": {
+            "description": "Filters returned notes by content type, such as image/text or video. Use the allowed values listed for the current action. One of: all, image, video.",
+            "type": "string",
+            "enum": [
+              "all",
+              "image",
+              "video"
+            ]
+          },
+          "page_token": {
+            "description": "Pagination cursor for the comments, sub_comments, search, user_posts, search_users and hashtag actions: pass back the next_page_token value from a row of the previous response to fetch the next page; omit it to start from the first page.",
+            "type": "string"
+          },
+          "sort": {
+            "description": "Sets the order of note lists in the search action: relevance, newest, most_liked, most_commented or most_collected. Use only the allowed values listed for the action. One of: most_collected, most_commented, most_liked, newest, relevance.",
+            "type": "string",
+            "enum": [
+              "most_collected",
+              "most_commented",
+              "most_liked",
+              "newest",
+              "relevance"
+            ]
+          },
+          "keyword": {
+            "description": "Specifies the query string used to search Xiaohongshu note content (e.g., \"sensitive skin sunscreen\") in the search action. Searches note text, not user IDs.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "keyword"
+        ]
+      },
+      "bodyType": "json"
+    },
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.005556,
+        "currency": "USD"
+      }
+    },
+    "docUrl": "https://everyinfra.com/en/xiaohongshu-api/search",
+    "notes": [],
+    "tags": [
+      "no-markup"
+    ],
+    "categories": [
+      "everyinfra",
+      "xiaohongshu"
+    ],
+    "metrics": {
+      "status": "healthy",
+      "runTimeMs": {
+        "p50": 6976,
+        "p95": 14048
+      }
+    },
+    "hints": {
+      "find other endpoints": "monid discover -q '<QUERY>'",
+      "run this endpoint": "monid run -p everyinfra -e /xiaohongshu/search -i '<BODY>' --query '<QUERY_PARAMS>' --path '<PATH_PARAMS>'"
+    }
+  },
+  "everyinfra:/xiaohongshu/note": {
+    "provider": "everyinfra",
+    "providerName": "EveryInfra",
+    "endpoint": "/xiaohongshu/note",
+    "description": "Read one Xiaohongshu note in full.",
+    "summary": "Get body, every image in order, topics, mentioned users, engagement counts and IP location. Coordinates come back when the images carry them. Pass the complete note link with xsec_token intact. The video play link and the comments need separate `video` and `comments` calls. Returns id, url, title, text, like_count, collect_count, comment_count, share_count, posted_at, ip_location, author_name, author_id, is_video, avatar_url, author_url, images, tags, topics, mentioned_users, lat, lng, has_goods, is_cooperation_note, author_red_id, author_is_verified, language, updated_at.",
+    "method": "POST",
+    "input": {
+      "body": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "url": {
+            "description": "A note link (/explore/<note ID> or /discovery/item/<note ID>), a Xiaohongshu share link, or the 24-character note ID on its own. If you use the full link from search results, keep query parameters such as xsec_token.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "bodyType": "json"
+    },
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.005556,
+        "currency": "USD"
+      }
+    },
+    "docUrl": "https://everyinfra.com/en/xiaohongshu-api/note",
+    "notes": [
+      "An empty result with `empty_reason` `note_unavailable` is charged like any other call; other empty results are free."
+    ],
+    "tags": [
+      "no-markup"
+    ],
+    "categories": [
+      "everyinfra",
+      "xiaohongshu"
+    ],
+    "metrics": {
+      "status": "stable",
+      "runTimeMs": {
+        "p50": 4404,
+        "p95": 5712
+      }
+    },
+    "hints": {
+      "find other endpoints": "monid discover -q '<QUERY>'",
+      "run this endpoint": "monid run -p everyinfra -e /xiaohongshu/note -i '<BODY>' --query '<QUERY_PARAMS>' --path '<PATH_PARAMS>'"
+    }
+  },
+  "anyapi:/rednote.search": {
+    "provider": "anyapi",
+    "providerName": "AnyAPI",
+    "endpoint": "/rednote.search",
+    "description": "Search RedNote (Xiaohongshu) notes by keyword and return normalized note records with pagination.",
+    "summary": "Returns authorImage, authorNickname, authorRedId, authorUserId, collectCount, commentCount, createdUtc, description, image, likeCount, nextCursor, noteId, notes, shareCount, title, type, updatedUtc, xsecToken.",
+    "method": "POST",
+    "input": {
+      "body": {
+        "additionalProperties": false,
+        "title": "RedNote (Xiaohongshu) Search input",
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "minLength": 1,
+            "description": "Pagination cursor from the previous response. Pages can overlap: a page may repeat items an earlier page returned and is billed like any other, so de-duplicate by item id and stop when a page adds no new id.",
+            "type": "string"
+          },
+          "route": {
+            "description": "Upstream source to run on; omit for \"walrus\". walrus ($0.01 per call, 99.5% uptime); tiger ($0.012 per call, 86.3% uptime). A route can refuse an input it cannot apply with a 400 source_unknown (not charged): retry on another route, or omit that input.",
+            "type": "string",
+            "enum": [
+              "walrus",
+              "tiger"
+            ]
+          },
+          "query": {
+            "minLength": 1,
+            "description": "Keyword to search for on RedNote (Xiaohongshu).",
+            "type": "string"
+          },
+          "sort": {
+            "default": "general",
+            "description": "Sort order for matching notes.",
+            "type": "string",
+            "enum": [
+              "general",
+              "hot",
+              "time"
+            ]
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "example": {
+          "query": "coffee",
+          "sort": "general"
+        }
+      },
+      "bodyType": "json"
+    },
+    "price": {
+      "type": "PER_UNIT_MATRIX",
+      "amount": {
+        "value": 0.01,
+        "currency": "USD"
+      },
+      "selectors": [
+        {
+          "label": "Route",
+          "key": "route",
+          "in": "body"
+        }
+      ],
+      "variants": [
+        {
+          "when": {
+            "route": "walrus"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.01,
+              "currency": "USD"
+            }
+          },
+          "label": "walrus · 99.5% uptime · 3.9 s median"
+        },
+        {
+          "when": {
+            "route": "tiger"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.012,
+              "currency": "USD"
+            }
+          },
+          "label": "tiger · 86.3% uptime · 2.1 s median"
+        },
+        {
+          "when": {
+            "route": false
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.01,
+              "currency": "USD"
+            }
+          },
+          "label": "default · walrus · 99.5% uptime · 3.9 s median"
+        }
+      ]
+    },
+    "docUrl": "",
+    "notes": [],
+    "tags": [
+      "no-markup"
+    ],
+    "categories": [
+      "anyapi",
+      "xiaohongshu"
+    ],
+    "metrics": {
+      "status": "stable",
+      "runTimeMs": {
+        "p50": 7117,
+        "p95": 10618
+      }
+    },
+    "hints": {
+      "find other endpoints": "monid discover -q '<QUERY>'",
+      "run this endpoint": "monid run -p anyapi -e /rednote.search -i '<BODY>' --query '<QUERY_PARAMS>' --path '<PATH_PARAMS>'"
+    }
+  },
+  "tikhub:/api/v1/xiaohongshu/app_v2/search_notes": {
+    "provider": "tikhub",
+    "providerName": "TikHub",
+    "endpoint": "/api/v1/xiaohongshu/app_v2/search_notes",
+    "description": "Search notes",
+    "summary": "### Purpose:\n- Search Xiaohongshu notes by keyword, supports multiple sort types, note type filters, and time filters\n### Parameters:\n- keyword: Search keyword (required), e.g. \"美食推荐\"\n- page: Page number, start from 1\n- sort_type: Sort type\n    - \"general\": General sort (default)\n    - \"time_descending\": Sort by time descending (latest)\n    - \"popularity_descending\": Sort by like count (most liked)\n    - \"comment_descending\": Sort by comment count (most commented)\n    - \"collect_descending\": Sort by collect count (most collected)\n    - \"english_preferred\": English preferred\n- note_type: Note type filter\n    - \"不限\": All types (default)\n    - \"视频笔记\": Video notes only\n    - \"普通笔记\": Image notes only\n    - \"直播笔记\": Live notes only\n- time_filter: Time filter\n    - \"不限\": All time (default)\n    - \"一天内\": Within 24 hours\n    - \"一周内\": Within 7 days\n    - \"半年内\": Within 6 months\n- search_id: Search ID, pass value from first search response for pagination\n- search_session_id: Search session ID, pass value from first search response for pagination\n- source: Source, default \"explore_feed\"\n- ai_mode: AI mode, 0=off, 1=on\n### Return:\n- Search result data, including note list and pagination info\n### Pagination Guide:\n- First request: only pass keyword and page\n- Next page: pass search_id and search_session_id from first search response",
+    "method": "GET",
+    "input": {
+      "queryParams": {
+        "additionalProperties": true,
+        "type": "object",
+        "properties": {
+          "note_type": {
+            "default": "不限",
+            "examples": [
+              "不限"
+            ],
+            "description": "笔记类型/Note type: 不限, 视频笔记, 普通笔记, 直播笔记",
+            "type": "string",
+            "title": "Note Type"
+          },
+          "sort_type": {
+            "default": "general",
+            "examples": [
+              "general"
+            ],
+            "description": "Sort type",
+            "type": "string",
+            "title": "Sort Type"
+          },
+          "time_filter": {
+            "default": "不限",
+            "examples": [
+              "不限"
+            ],
+            "description": "发布时间筛选/Time filter: 不限, 一天内, 一周内, 半年内",
+            "type": "string",
+            "title": "Time Filter"
+          },
+          "page": {
+            "default": 1,
+            "examples": [
+              1
+            ],
+            "description": "Page number, start from 1",
+            "type": "integer",
+            "title": "Page"
+          },
+          "source": {
+            "default": "explore_feed",
+            "examples": [
+              "explore_feed"
+            ],
+            "description": "Source",
+            "type": "string",
+            "title": "Source"
+          },
+          "keyword": {
+            "examples": [
+              "美食推荐"
+            ],
+            "description": "Search keyword",
+            "type": "string",
+            "title": "Keyword"
+          },
+          "ai_mode": {
+            "default": 0,
+            "description": "AI mode: 0=off, 1=on",
+            "type": "integer",
+            "title": "Ai Mode"
+          },
+          "search_session_id": {
+            "description": "Search session ID for pagination",
+            "type": "string",
+            "title": "Search Session Id"
+          },
+          "search_id": {
+            "description": "Search ID for pagination",
+            "type": "string",
+            "title": "Search Id"
+          }
+        },
+        "required": [
+          "keyword"
+        ]
+      }
+    },
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.01,
+        "currency": "USD"
+      }
+    },
+    "docUrl": "",
+    "notes": [
+      "Each note's desc in the results is cut short (users measured about 50-120 characters), so the list is for discovery, not full text. To read a note's full body, make a second call with the note id from the result: /api/v1/xiaohongshu/app_v2/get_image_note_detail (image notes) or /api/v1/xiaohongshu/app_v2/get_video_note_detail (video notes), $0.01 each, or anyapi /rednote.note. Search results are priced per call, so only fetch details for the notes worth reading.",
+      "time_filter is not enforced upstream: the call returns HTTP 200, but with sort_type=popularity_descending a time_filter such as 一周内 (within a week) or 半年内 (within half a year) still returns notes from months or years earlier, sometimes none inside the window. For recent notes use sort_type=time_descending (latest first, verified to return current posts), and compare each note's timestamp with the window yourself before treating a result as recent or trending."
+    ],
+    "tags": [
+      "no-markup"
+    ],
+    "categories": [
+      "tikhub",
+      "xiaohongshu"
+    ],
+    "metrics": {
+      "status": "stable",
+      "runTimeMs": {
+        "p50": 8187,
+        "p95": 15526
+      }
+    },
+    "hints": {
+      "find other endpoints": "monid discover -q '<QUERY>'",
+      "run this endpoint": "monid run -p tikhub -e /api/v1/xiaohongshu/app_v2/search_notes -i '<BODY>' --query '<QUERY_PARAMS>' --path '<PATH_PARAMS>'"
+    }
+  },
+  "everyinfra:/reddit/search": {
+    "provider": "everyinfra",
+    "providerName": "EveryInfra",
+    "endpoint": "/reddit/search",
+    "description": "Search Reddit posts from the past month by `keyword`.",
+    "summary": "Comment text is not searched, and older history is not guaranteed. Returns id, url, title, text, author_username, community, like_count, comment_count, posted_at, flair, domain, external_link, thumbnail_url, image_urls. Supports sort, limit.",
+    "method": "POST",
+    "input": {
+      "body": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 10,
+            "maximum": 25,
+            "description": "Maximum number of results, 1 to 25 (default 10). For some actions it counts pages or items per parent rather than final rows.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "sort": {
+            "description": "Orders Reddit post listings by `newest`, `popular`, `relevance`, `rising`, or `top`. The `post_detail` and `comments` actions do not accept `sort`. One of: controversial, newest, popular, relevance, rising, top.",
+            "type": "string",
+            "enum": [
+              "controversial",
+              "newest",
+              "popular",
+              "relevance",
+              "rising",
+              "top"
+            ]
+          },
+          "keyword": {
+            "description": "Specifies the post search query for `search`. Does not search full comment text. Defaults to `relevance` sorting; the time window is fixed to the past month. Only posts that match the query are returned: a query word appears in the title or community name and the post contains the query's words, or the words appear close together in the body (queries of three or more words need at least three quarters of them).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "keyword"
+        ]
+      },
+      "bodyType": "json"
+    },
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.000792,
+        "currency": "USD"
+      }
+    },
+    "docUrl": "https://everyinfra.com/en/reddit-api/search",
+    "notes": [],
+    "tags": [
+      "no-markup"
+    ],
+    "categories": [
+      "everyinfra",
+      "reddit"
+    ],
+    "metrics": {
+      "status": "stable",
+      "runTimeMs": {
+        "p50": 9607,
+        "p95": 13770
+      }
+    },
+    "hints": {
+      "find other endpoints": "monid discover -q '<QUERY>'",
+      "run this endpoint": "monid run -p everyinfra -e /reddit/search -i '<BODY>' --query '<QUERY_PARAMS>' --path '<PATH_PARAMS>'"
+    }
+  },
+  "anyapi:/reddit.post_comments": {
+    "provider": "anyapi",
+    "providerName": "AnyAPI",
+    "endpoint": "/reddit.post_comments",
+    "description": "List the comments on a Reddit post by URL (author, body, score, timestamp, parent comment). Replies carry the parentId of the comment they answer. Returns only the comments Reddit still serves publicly: removed, deleted or otherwise unavailable comments are omitted without a marker, so the number returned can be lower than the post's own comment count (`num_comments`) even when no next cursor is given. There is no input to set the page size: how many comments a page holds depends on the route (see `route`), and the default has returned up to 199 a page (a 314-comment thread in 2 calls).",
+    "summary": "Returns author, body, comments, createdUtc, id, nextCursor, parentId, score, url, media, type.",
+    "method": "POST",
+    "input": {
+      "body": {
+        "additionalProperties": false,
+        "title": "Reddit post comments input",
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "description": "Cursor from a previous response for more comments. Pages can overlap: a page may repeat items an earlier page returned and is billed like any other, so de-duplicate by item id and stop when a page adds no new id.",
+            "type": "string"
+          },
+          "route": {
+            "description": "Upstream source to run on; omit for \"bison\". anonymous-giraffe-5e3cbaa1 ($0.00059 per call, 96.9% uptime); bison ($0.0006 per call, 99.7% uptime); lemur ($0.0012 per call, 97.3% uptime); anonymous-giraffe ($0.0012 per call, 99.9% uptime). Output fields only some routes return: media (lemur); type (lemur). A route can refuse an input it cannot apply with a 400 source_unknown (not charged): retry on another route, or omit that input. Route `anonymous-giraffe-5e3cbaa1` returns 25 comments and then mostly 1 to 10 a page, and has repeated an id already seen while still giving a next cursor: a 314-comment thread took over 40 billed calls, where the default took 2. `lemur` and `anonymous-giraffe` start with pages of 25 and 10 (4 calls for that thread).",
+            "type": "string",
+            "enum": [
+              "anonymous-giraffe-5e3cbaa1",
+              "bison",
+              "lemur",
+              "anonymous-giraffe"
+            ]
+          },
+          "url": {
+            "pattern": "^(?:https?://)?(?:[A-Za-z0-9-]+\\.)*(?:reddit\\.com|redd\\.it)(?:[/?#]|$)",
+            "description": "Full Reddit post URL on reddit.com. A gallery link (https://www.reddit.com/gallery/<id>) is read as the post it belongs to, and a relative permalink (/r/<subreddit>/comments/<id>/...) as the same path on https://www.reddit.com.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "x-anyapi-input-normalizers": {
+          "url": "reddit_gallery_to_post"
+        },
+        "example": {
+          "url": "https://www.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/"
+        }
+      },
+      "bodyType": "json"
+    },
+    "price": {
+      "type": "PER_UNIT_MATRIX",
+      "amount": {
+        "value": 0.00059,
+        "currency": "USD"
+      },
+      "selectors": [
+        {
+          "label": "Route",
+          "key": "route",
+          "in": "body"
+        }
+      ],
+      "variants": [
+        {
+          "when": {
+            "route": "anonymous-giraffe-5e3cbaa1"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.00059,
+              "currency": "USD"
+            }
+          },
+          "label": "anonymous-giraffe-5e3cbaa1 · 96.9% uptime · 1.2 s median"
+        },
+        {
+          "when": {
+            "route": "bison"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0006,
+              "currency": "USD"
+            }
+          },
+          "label": "bison · 99.7% uptime · 0.7 s median"
+        },
+        {
+          "when": {
+            "route": "lemur"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0012,
+              "currency": "USD"
+            }
+          },
+          "label": "lemur · 97.3% uptime · 1 s median"
+        },
+        {
+          "when": {
+            "route": "anonymous-giraffe"
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0012,
+              "currency": "USD"
+            }
+          },
+          "label": "anonymous-giraffe · 99.9% uptime · 2.5 s median"
+        },
+        {
+          "when": {
+            "route": false
+          },
+          "price": {
+            "type": "PER_CALL",
+            "amount": {
+              "value": 0.0006,
+              "currency": "USD"
+            }
+          },
+          "label": "default · bison · 99.7% uptime · 0.7 s median"
+        }
+      ]
+    },
+    "docUrl": "",
+    "notes": [],
+    "tags": [
+      "no-markup"
+    ],
+    "categories": [
+      "anyapi",
+      "reddit"
+    ],
+    "metrics": {
+      "status": "stable",
+      "runTimeMs": {
+        "p50": 3328,
+        "p95": 4771
+      }
+    },
+    "hints": {
+      "find other endpoints": "monid discover -q '<QUERY>'",
+      "run this endpoint": "monid run -p anyapi -e /reddit.post_comments -i '<BODY>' --query '<QUERY_PARAMS>' --path '<PATH_PARAMS>'"
+    }
+  },
+  "everyinfra:/wechat_oa/article_search": {
+    "provider": "everyinfra",
+    "providerName": "EveryInfra",
+    "endpoint": "/wechat_oa/article_search",
+    "description": "Search WeChat Official Account articles by keyword through an English-documented API.",
+    "summary": "Each article has title, summary, cover image, account name and publish time. You need no WeChat account. Full article text is not included. No personal WeChat sign-in is passed, so the followed and recently read sections of `category` are not guaranteed. Returns id, title, summary, url, cover_image_url, account_name, posted_at, relative_time, kind. Supports category, limit.",
+    "method": "POST",
+    "input": {
+      "body": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 400,
+            "description": "Maximum number of results, 1 to 400 (default 20). For some actions it counts pages or items per parent rather than final rows.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "keyword": {
+            "description": "Specifies the search term across WeChat Official Account actions, including searching articles (article_search), accounts (account_search), mini programs (mini_program_search), search auto-suggestions (search_suggestions), and trend indices (wechat_index). It does not search personal WeChat chats.",
+            "type": "string"
+          },
+          "category": {
+            "description": "Filters articles by category in the article_search action. Allowed values are ALL, LATEST, HOT, FOLLOWED, and RECENT_READ. Note that FOLLOWED and RECENT_READ depend on account state; because your personal WeChat login session is not passed, these options are not guaranteed to work and will not read your personal subscription or reading history.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "keyword"
+        ]
+      },
+      "bodyType": "json"
+    },
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.008,
+        "currency": "USD"
+      }
+    },
+    "docUrl": "https://everyinfra.com/en/wechat-oa-api/article_search",
+    "notes": [],
+    "tags": [
+      "no-markup"
+    ],
+    "categories": [
+      "everyinfra",
+      "wechat"
+    ],
+    "metrics": {
+      "status": "stable",
+      "runTimeMs": {
+        "p50": 3985,
+        "p95": 4867
+      }
+    },
+    "hints": {
+      "find other endpoints": "monid discover -q '<QUERY>'",
+      "run this endpoint": "monid run -p everyinfra -e /wechat_oa/article_search -i '<BODY>' --query '<QUERY_PARAMS>' --path '<PATH_PARAMS>'"
+    }
+  },
+  "everyinfra:/wechat_oa/article_detail": {
+    "provider": "everyinfra",
+    "providerName": "EveryInfra",
+    "endpoint": "/wechat_oa/article_detail",
+    "description": "Fetch the full body of one WeChat Official Account article as text and HTML.",
+    "summary": "Get author, digest, cover, tags, original-content flag and IP region. Copy the mp.weixin.qq.com link of the article itself. Temporary links from search results may be unreadable. Comments are not included. Returns id, title, url, content_text, content_html, author, account_name, account_ghid, digest, cover_image_url, images, hashtags, is_original, posted_at, ip_region.",
+    "method": "POST",
+    "input": {
+      "body": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "url": {
+            "format": "uri",
+            "description": "Specifies the article's own mp.weixin.qq.com link for article_comments, comment_replies, article_metrics, and article_detail: open the article and copy it (a /s/<id> short link, or a link with __biz, mid, idx, and sn). Temporary links copied from search results (with signature/timestamp) may not be readable; when they cannot be read, the call returns 422 before any charge. Account-level actions accept this parameter only as a lowest-priority fallback input for resolving the target account.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "bodyType": "json"
+    },
+    "price": {
+      "type": "PER_CALL",
+      "amount": {
+        "value": 0.005556,
+        "currency": "USD"
+      }
+    },
+    "docUrl": "https://everyinfra.com/en/wechat-oa-api/article_detail",
+    "notes": [],
+    "tags": [
+      "no-markup"
+    ],
+    "categories": [
+      "everyinfra",
+      "wechat"
+    ],
+    "metrics": {
+      "status": "stable",
+      "runTimeMs": {
+        "p50": 3606,
+        "p95": 4493
+      }
+    },
+    "hints": {
+      "find other endpoints": "monid discover -q '<QUERY>'",
+      "run this endpoint": "monid run -p everyinfra -e /wechat_oa/article_detail -i '<BODY>' --query '<QUERY_PARAMS>' --path '<PATH_PARAMS>'"
+    }
+  }
+}

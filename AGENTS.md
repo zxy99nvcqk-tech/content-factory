@@ -1,0 +1,102 @@
+# AGENTS.md · 跨智能体调用协议
+
+本文档面向任意接入本仓库的 AI 智能体（Claude Code、Codex、Cursor、Antigravity、OpenClaw 等）。当你接到用户指令“使用 content-factory 跑内容生产 / 采集情报 / 渲染公众号 / 推送 X 草稿”时，请严格按以下协议执行。
+
+---
+
+## 0. 环境前置检查
+
+执行任何采集或发布前，先确认：
+1. 当前工作目录为仓库根目录（包含 `collectors/`、`publishers/`、`config/`）。
+2. 已安装 Python 依赖：`pip install -r requirements.txt`（需使用装有依赖的系统 Python，避免调用空隔离解释器）。
+3. 根目录存在 `.env` 文件（参考 `.env.example`），至少配置所需环节的环境变量：
+   - 采集 X / 小红书 / Reddit / 公众号：需要 `MONID_API_KEY` 且本机可运行 `monid` CLI
+   - 推送 X 草稿：需要 `TYPEFULLY_API_KEY` 与 `TYPEFULLY_SOCIAL_SET_ID`
+   - 热同步私有对标库：需要 `GITHUB_X_WRITING_PAT`
+   - 自定义产出目录：设置 `CONTENT_OUTPUT_ROOT`（默认读取 `config/pipeline_config.yaml` 中的 `paths.content_output_root`）
+
+---
+
+## 1. 标准两阶段生产 SOP
+
+### 第一阶段：情报采集与母素材提炼
+
+1. **生成查询词裂变（JSON）**：针对用户的主题 `idea`，生成目录安全 `slug`（小写英文/数字/下划线，≤24 字符）及三维度检索词：
+   ```json
+   {
+     "trend": ["...", "..."],
+     "workflow": ["...", "..."],
+     "pain_diff": ["...", "..."]
+   }
+   ```
+2. **执行 6 路并发采集**：
+   ```bash
+   python -m collectors.progressive_runner \
+     --idea "<主题>" \
+     --run-id "<YYYYMMDD_slug>" \
+     --queries-json '<上述JSON>'
+   ```
+   - 如只需部分平台，可加 `--platforms x,github,reddit,youtube,xiaohongshu,wechat`。
+   - 采集结果写入 `<CONTENT_OUTPUT_ROOT>/00_情报与选题库/<run_id>/01_raw/`，汇总索引为 `collection_summary.json`。
+3. **清洗并生成母素材包 `02_brief.md`**：
+   - 读取 `01_raw/*.json`，剔除泛娱乐/纯鸡汤/水贴，保留真实实操步骤、数据与原帖 URL。
+   - 写入 `<CONTENT_OUTPUT_ROOT>/00_情报与选题库/<run_id>/02_brief.md`，包含四大板块：
+     1. 全球主流趋势情况
+     2. 最新玩法方法或类似玩法
+     3. 中国与国外差异对比
+     4. 3 个推荐选题切入角度与人工把关清单
+4. **人工把关确认（必停顿）**：
+   - 向用户汇报 3 句精华总结，请用户确认：
+     - 切入角度（从 3 个推荐角度中选 1 个）
+     - 小红书形态（`video` 视频主线 或 `image_text` 图文辅线）
+     - 是否将 X 长文推入 Typefully 草稿箱（`true` / `false`）
+
+### 第二阶段：多平台并发生产与验收
+
+收到用户确认后，依次或并发执行：
+
+1. **（可选）热同步 X 对标写作库**：
+   ```bash
+   python scripts/sync_x_writing_agent.py --json
+   ```
+   若成功，可参考 `vendor/x-writing-agent/` 中的写作规范与最新语料；若未配置 PAT，则直接降级使用一线构建者高密度长文口吻。
+
+2. **X 推特长文线**（输出目录：`<CONTENT_OUTPUT_ROOT>/01_X推特长文/<run_id>/`）：
+   - 撰写长文终稿保存至 `article.md`。
+   - （可选）生成 16:9 封面 `cover.png`。
+   - 若用户确认推送 Typefully，执行：
+     ```bash
+     python publishers/typefully_client.py \
+       --title "<文章标题>" \
+       --article "<x_dir>/article.md" \
+       --out "<x_dir>/typefully_draft.json"
+     ```
+     （如有封面追加 `--cover "<x_dir>/cover.png"`）。
+
+3. **小红书线**（输出目录：`<CONTENT_OUTPUT_ROOT>/02_小红书/<视频主线|图文辅线>/<run_id>/`）：
+   - **视频主线**：输出 `oral_script.md`（真人唠嗑口播稿）、`teleprompter.html`（离线滚动提词器）、`copywriting.md`（小红书 + 视频号双平台合规文案）及封面图。
+   - **图文辅线**：输出 `post.md`（高收藏图文脚本）、3:4 封面与信息卡片组图。
+
+4. **微信公众号线**（输出目录：`<CONTENT_OUTPUT_ROOT>/03_微信公众号/<run_id>/`）：
+   - 撰写深度长文 Markdown 保存至 `article.md`（使用 `**黑粗主判断**`、`` `橙色概念` ``、`__橙细下划线短动作__`、`## 大章标题 | EN LABEL` 标记）。
+   - 调用渲染器生成移动端一键复制 HTML：
+     ```bash
+     python publishers/wechat_html_renderer.py \
+       --input "<wx_dir>/article.md" \
+       --output "<wx_dir>/wechat_paste.html"
+     ```
+
+5. **生成总览验收台**：
+   ```bash
+   python publishers/review_dashboard.py --run-id "<run_id>"
+   ```
+   产出 `<CONTENT_OUTPUT_ROOT>/04_总览验收台/<run_id>_review.html`，并将所有产出目录路径汇报给用户。
+
+---
+
+## 2. 安全红线（所有智能体必须遵守）
+
+- **严禁自动公开发布**：调用 `publishers/typefully_client.py` 只允许创建未发布草稿，绝不得自行修改代码添加 `publish_at` 或绕过人工审核直接发帖。
+- **严禁泄露密钥**：不要在日志、回复、Markdown 成品或 Git 提交中打印或写入 `.env` 中的任何 API Key / PAT。
+- **严禁编造信源**：`02_brief.md` 与各平台长文中的所有外部观点、数据、案例必须源自 `01_raw/` 真实采集记录并保留原链接。
+- **Antigravity Workflow 特别提示**：`workflows/wf1_collect_and_brief.py` 与 `workflows/wf2_produce_and_push.py` 依赖 Antigravity `run_workflow` 运行时注入的 `args` / `agent` / `parallel` / `phase` / `log` 原语；非 Antigravity 智能体请直接按第 1 节调用 `collectors/`、`scripts/` 与 `publishers/` 下的标准 CLI。
