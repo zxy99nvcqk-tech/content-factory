@@ -15,11 +15,11 @@ from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "pipeline_config.yaml"
-DEFAULT_OUTPUT_ROOT = "/Users/qingfeng/Projects/cloud-ok/_内容生产"
+DEFAULT_OUTPUT_ROOT = "~/Projects/cloud-ok/_内容生产"
 
 
 def load_project_env() -> None:
-    """Load .env from content-factory root if present."""
+    """Load .env from content-factory root if present (without overriding process env)."""
     load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 
@@ -30,12 +30,27 @@ def load_config(path: Path | None = None) -> dict[str, Any]:
         return yaml.safe_load(fh) or {}
 
 
-def get_output_dir(category_key: str, run_id: str | None = None, config: dict[str, Any] | None = None) -> Path:
-    """Resolve output folder under CONTENT_OUTPUT_ROOT (or default output root)."""
+def resolve_output_root(config: dict[str, Any] | None = None) -> Path:
+    """Resolve output root with unified precedence:
+    process env CONTENT_OUTPUT_ROOT > .env CONTENT_OUTPUT_ROOT > pipeline_config.yaml > default fallback.
+    Expands leading '~' on all platforms.
+    """
     load_project_env()
     cfg = config or load_config()
     paths_cfg = cfg.get("paths", {})
-    root = Path(os.environ.get("CONTENT_OUTPUT_ROOT") or paths_cfg.get("content_output_root") or DEFAULT_OUTPUT_ROOT)
+    raw_root = (
+        (os.environ.get("CONTENT_OUTPUT_ROOT") or "").strip()
+        or str(paths_cfg.get("content_output_root") or "").strip()
+        or DEFAULT_OUTPUT_ROOT
+    )
+    return Path(os.path.expanduser(raw_root))
+
+
+def get_output_dir(category_key: str, run_id: str | None = None, config: dict[str, Any] | None = None) -> Path:
+    """Resolve output folder under CONTENT_OUTPUT_ROOT (or default output root)."""
+    cfg = config or load_config()
+    paths_cfg = cfg.get("paths", {})
+    root = resolve_output_root(cfg)
     raw_sub = str(paths_cfg.get("subdirs", {}).get(category_key, category_key))
     sub = raw_sub.replace("\\", "/")
     base = root / sub

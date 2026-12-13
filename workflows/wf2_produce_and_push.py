@@ -10,13 +10,90 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 FACTORY_ROOT = Path(__file__).resolve().parents[1]
-_VENV_PYTHON = FACTORY_ROOT / ".venv" / "bin" / "python"
+DEFAULT_OUTPUT_ROOT = "~/Projects/cloud-ok/_内容生产"
+_VENV_BIN_DIR = FACTORY_ROOT / ".venv" / "bin"
+_VENV_PYTHON = _VENV_BIN_DIR / "python"
 PYTHON_BIN = (
     str(_VENV_PYTHON)
     if _VENV_PYTHON.exists()
     else (shutil.which("python3") or shutil.which("python") or sys.executable)
 )
-OUTPUT_ROOT = Path(os.environ.get("CONTENT_OUTPUT_ROOT") or "/Users/qingfeng/Projects/cloud-ok/_内容生产")
+
+
+def _strip_quotes(val: str) -> str:
+    s = (val or "").strip()
+    if len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
+        return s[1:-1].strip()
+    return s
+
+
+def _read_dotenv_key(env_path: Path, key: str) -> str:
+    if not env_path.is_file():
+        return ""
+    try:
+        for line in env_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            trimmed = line.strip()
+            if not trimmed or trimmed.startswith("#") or "=" not in trimmed:
+                continue
+            k, v = trimmed.split("=", 1)
+            if k.strip() == key:
+                return _strip_quotes(v)
+    except OSError:
+        return ""
+    return ""
+
+
+def _read_yaml_output_root(cfg_path: Path) -> str:
+    if not cfg_path.is_file():
+        return ""
+    try:
+        raw = cfg_path.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"^\s*content_output_root\s*:\s*(.+?)\s*$", raw, re.MULTILINE)
+        if not m:
+            return ""
+        return _strip_quotes(re.sub(r"\s+#.*$", "", m.group(1)))
+    except OSError:
+        return ""
+
+
+def _resolve_output_root() -> Path:
+    raw = (
+        (os.environ.get("CONTENT_OUTPUT_ROOT") or "").strip()
+        or _read_dotenv_key(FACTORY_ROOT / ".env", "CONTENT_OUTPUT_ROOT")
+        or _read_yaml_output_root(FACTORY_ROOT / "config" / "pipeline_config.yaml")
+        or DEFAULT_OUTPUT_ROOT
+    )
+    return Path(os.path.expanduser(raw))
+
+
+def _build_subprocess_env() -> dict:
+    env = os.environ.copy()
+    if _VENV_BIN_DIR.is_dir():
+        cur_path = env.get("PATH", "")
+        env["PATH"] = f"{_VENV_BIN_DIR}{os.pathsep}{cur_path}" if cur_path else str(_VENV_BIN_DIR)
+    return env
+
+
+def _resolve_xhs_compliance_paths() -> tuple[Path, Path, Path, list[str]]:
+    raw_dir = (os.environ.get("XHS_COMPLIANCE_SKILL_DIR") or "").strip()
+    skill_dir = (
+        Path(os.path.expanduser(raw_dir))
+        if raw_dir
+        else (Path.home() / ".gemini" / "config" / "skills" / "xiaohongshu-promo-studio")
+    )
+    skill_md = skill_dir / "SKILL.md"
+    compliance_md = skill_dir / "references" / "copywriting_compliance.md"
+    missing: list[str] = []
+    if not skill_dir.is_dir():
+        missing.append(str(skill_dir))
+    if not skill_md.is_file():
+        missing.append(str(skill_md))
+    if not compliance_md.is_file():
+        missing.append(str(compliance_md))
+    return skill_dir, skill_md, compliance_md, missing
+
+
+OUTPUT_ROOT = _resolve_output_root()
 
 LINE_ALIASES = {
     "x": "x",
@@ -148,6 +225,7 @@ else:
         str(FACTORY_ROOT / "scripts" / "sync_x_writing_agent.py"),
         "--json",
         cwd=str(FACTORY_ROOT),
+        env=_build_subprocess_env(),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
@@ -195,7 +273,7 @@ async def run_x_line():
     )
     if push_typefully and task_mode != "cover_only":
         push_step = (
-            f'调用 `{typefully_script}`（默认 `--mode article`，参数：`--title "<文章标题>" '
+            f'调用 `"{PYTHON_BIN}" "{typefully_script}"`（默认 `--mode article`，参数：`--title "<文章标题>" '
             f'--article "{article_path}" --out "{draft_path}"`，若有封面加上 `--cover "{cover_path}"`）'
             "将文章推入 Typefully 原生 `x_article` 未发布草稿箱（严禁自动发布）。"
         )
@@ -226,9 +304,17 @@ async def run_xhs_line():
     xhs_dir = OUTPUT_ROOT / "02_小红书" / ("图文辅线" if is_img else "视频主线") / run_id
     xhs_dir.mkdir(parents=True, exist_ok=True)
     punk_skill = FACTORY_ROOT / "vendor" / "Punk-Posters" / "skills" / "punk-cover" / "SKILL.md"
-    xhs_skill_dir = Path.home() / ".gemini" / "config" / "skills" / "xiaohongshu-promo-studio"
-    xhs_skill_md = xhs_skill_dir / "SKILL.md"
-    xhs_compliance_md = xhs_skill_dir / "references" / "copywriting_compliance.md"
+    xhs_skill_dir, xhs_skill_md, xhs_compliance_md, missing_xhs = _resolve_xhs_compliance_paths()
+    if missing_xhs:
+        return {
+            "line": "xiaohongshu",
+            "ok": False,
+            "detail": (
+                f"小红书线已中止：缺少必需的合规规范路径（{', '.join(missing_xhs)}）。"
+                f"请将 xiaohongshu-promo-studio 规范目录迁入 `{xhs_skill_dir}`，"
+                "或设置环境变量 `XHS_COMPLIANCE_SKILL_DIR` 指向规范目录后重试。"
+            ),
+        }
     try:
         if task_mode == "cover_only":
             res = await agent(
@@ -317,7 +403,7 @@ async def run_wechat_line():
 1. 读取母素材包：{brief_path}（切入角度：{angle}）。{"" if is_layout_only else "重点深挖「中国与国外差异对比」与可落地实操框架。"}{extra_rule_block}
 2. 先阅读 `{xiaowan_skill}`，了解小晚同款阅读节奏、段落层级与三种同字号强调标记规则（`**黑粗主判断**`、`` `橙色概念` ``、`__橙细下划线短动作__`，`## 大章标题 | EN LABEL`）。
 {mode_block} `{wx_dir / 'article.md'}`。
-4. 运行命令 `python "{renderer}" --input "{wx_dir / 'article.md'}" --output "{wx_dir / 'wechat_paste.html'}"` 生成可直接一键复制粘贴进公众号后台的移动端排版 HTML。
+4. 运行命令 `"{PYTHON_BIN}" "{renderer}" --input "{wx_dir / 'article.md'}" --output "{wx_dir / 'wechat_paste.html'}"` 生成可直接一键复制粘贴进公众号后台的移动端排版 HTML。
 {cover_step}
 返回生成文件路径。""",
                 schema={"type": "string"},
@@ -348,6 +434,7 @@ dash_proc = await asyncio.create_subprocess_exec(
     "--run-id",
     run_id,
     cwd=str(FACTORY_ROOT),
+    env=_build_subprocess_env(),
     stdout=asyncio.subprocess.PIPE,
     stderr=asyncio.subprocess.PIPE,
 )

@@ -3,19 +3,78 @@
 import asyncio
 import json
 import os
+import re
 import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
 
 FACTORY_ROOT = Path(__file__).resolve().parents[1]
-_VENV_PYTHON = FACTORY_ROOT / ".venv" / "bin" / "python"
+DEFAULT_OUTPUT_ROOT = "~/Projects/cloud-ok/_内容生产"
+_VENV_BIN_DIR = FACTORY_ROOT / ".venv" / "bin"
+_VENV_PYTHON = _VENV_BIN_DIR / "python"
 PYTHON_BIN = (
     str(_VENV_PYTHON)
     if _VENV_PYTHON.exists()
     else (shutil.which("python3") or shutil.which("python") or sys.executable)
 )
-OUTPUT_ROOT = Path(os.environ.get("CONTENT_OUTPUT_ROOT") or "/Users/qingfeng/Projects/cloud-ok/_内容生产")
+
+
+def _strip_quotes(val: str) -> str:
+    s = (val or "").strip()
+    if len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
+        return s[1:-1].strip()
+    return s
+
+
+def _read_dotenv_key(env_path: Path, key: str) -> str:
+    if not env_path.is_file():
+        return ""
+    try:
+        for line in env_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            trimmed = line.strip()
+            if not trimmed or trimmed.startswith("#") or "=" not in trimmed:
+                continue
+            k, v = trimmed.split("=", 1)
+            if k.strip() == key:
+                return _strip_quotes(v)
+    except OSError:
+        return ""
+    return ""
+
+
+def _read_yaml_output_root(cfg_path: Path) -> str:
+    if not cfg_path.is_file():
+        return ""
+    try:
+        raw = cfg_path.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"^\s*content_output_root\s*:\s*(.+?)\s*$", raw, re.MULTILINE)
+        if not m:
+            return ""
+        return _strip_quotes(re.sub(r"\s+#.*$", "", m.group(1)))
+    except OSError:
+        return ""
+
+
+def _resolve_output_root() -> Path:
+    raw = (
+        (os.environ.get("CONTENT_OUTPUT_ROOT") or "").strip()
+        or _read_dotenv_key(FACTORY_ROOT / ".env", "CONTENT_OUTPUT_ROOT")
+        or _read_yaml_output_root(FACTORY_ROOT / "config" / "pipeline_config.yaml")
+        or DEFAULT_OUTPUT_ROOT
+    )
+    return Path(os.path.expanduser(raw))
+
+
+def _build_subprocess_env() -> dict:
+    env = os.environ.copy()
+    if _VENV_BIN_DIR.is_dir():
+        cur_path = env.get("PATH", "")
+        env["PATH"] = f"{_VENV_BIN_DIR}{os.pathsep}{cur_path}" if cur_path else str(_VENV_BIN_DIR)
+    return env
+
+
+OUTPUT_ROOT = _resolve_output_root()
 OUTPUT_BRIEF_ROOT = OUTPUT_ROOT / "00_情报与选题库"
 
 idea = str(args.get("idea") or "").strip()
@@ -85,6 +144,7 @@ if platforms_arg:
 proc = await asyncio.create_subprocess_exec(
     *cmd,
     cwd=str(FACTORY_ROOT),
+    env=_build_subprocess_env(),
     stdout=asyncio.subprocess.PIPE,
     stderr=asyncio.subprocess.PIPE,
 )

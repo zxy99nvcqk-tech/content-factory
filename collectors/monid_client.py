@@ -10,9 +10,17 @@ import time
 from typing import Any
 
 
+def _is_executable_file(path_str: str) -> bool:
+    if not path_str or not os.path.isfile(path_str):
+        return False
+    if os.name == "nt":
+        return True
+    return os.access(path_str, os.X_OK)
+
+
 def _find_monid_cmd() -> list[str]:
     exe = shutil.which("monid")
-    if exe:
+    if exe and _is_executable_file(exe):
         return [exe]
     candidates = [
         os.path.join(os.environ.get("APPDATA", ""), "npm", "monid.cmd"),
@@ -20,9 +28,18 @@ def _find_monid_cmd() -> list[str]:
         "/usr/local/bin/monid",
         os.path.expanduser("~/.npm-global/bin/monid"),
     ]
+    non_exec_found: list[str] = []
     for candidate in candidates:
-        if candidate and os.path.isfile(candidate):
+        if not candidate or not os.path.isfile(candidate):
+            continue
+        if _is_executable_file(candidate):
             return [candidate]
+        non_exec_found.append(candidate)
+    if non_exec_found:
+        raise RuntimeError(
+            f"检测到 monid 文件但缺少可执行权限：{', '.join(non_exec_found)}。"
+            f"请先执行 `chmod +x {non_exec_found[0]}` 后重试。"
+        )
     raise RuntimeError(
         "未检测到 monid CLI（Monid 采集工具未安装或不在 PATH 中）。"
         "如需采集 X / 小红书 / Reddit / 微信公众号，请先手动执行：`npm install -g @monid-ai/cli`。"
@@ -68,6 +85,14 @@ def run_monid_endpoint(
         except subprocess.TimeoutExpired:
             last_err = f"timeout after {timeout_sec}s"
             continue
+        except OSError as exc:
+            return {
+                "ok": False,
+                "provider": provider,
+                "endpoint": endpoint,
+                "data": None,
+                "error": f"执行 monid CLI 失败（{type(exc).__name__}）: {exc}",
+            }
 
         raw_out = (proc.stdout or "").strip()
         raw_err = (proc.stderr or "").strip()

@@ -1,5 +1,5 @@
 paths:
-  content_output_root: '/Users/qingfeng/Projects/cloud-ok/_内容生产'
+  content_output_root: '~/Projects/cloud-ok/_内容生产'
   subdirs:
     briefs: '00_情报与选题库'
     x_articles: '01_X推特长文'

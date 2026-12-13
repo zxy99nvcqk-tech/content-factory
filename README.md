@@ -72,7 +72,7 @@ MONID_API_KEY=你的_monid_api_key
 TYPEFULLY_API_KEY=你的_typefully_api_key
 TYPEFULLY_SOCIAL_SET_ID=你的_social_set_id
 GITHUB_X_WRITING_PAT=你的_github_pat（仅需拉取私有对标库时填写）
-CONTENT_OUTPUT_ROOT=/Users/qingfeng/Projects/cloud-ok/_内容生产
+CONTENT_OUTPUT_ROOT=~/Projects/cloud-ok/_内容生产
 ```
 
 > 跨平台/其他机器使用时，可通过 `CONTENT_OUTPUT_ROOT` 覆盖默认产出根目录（也可在 `config/pipeline_config.yaml` 中调整）。

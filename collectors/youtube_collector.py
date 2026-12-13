@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import sys
 from datetime import datetime, timezone
 from typing import Any
 
@@ -41,7 +42,9 @@ def _fetch_transcript(video_id: str) -> tuple[str, str]:
 
 def _yt_dlp_search(query: str, count: int = 12) -> tuple[list[dict[str, Any]], str | None]:
     cmd = [
-        "yt-dlp",
+        sys.executable,
+        "-m",
+        "yt_dlp",
         "--dump-json",
         "--no-warnings",
         "--skip-download",

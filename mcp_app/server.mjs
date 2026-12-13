@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -19,7 +20,24 @@ const FACTORY_ROOT = path.resolve(__dirname, "..");
 const DEFAULT_HTML_PATH = path.join(__dirname, "dist", "app.html");
 const APP_URI = "ui://content-factory/app.html";
 
-const DEFAULT_OUTPUT_ROOT = "/Users/qingfeng/Projects/cloud-ok/_内容生产";
+const DEFAULT_OUTPUT_ROOT = "~/Projects/cloud-ok/_内容生产";
+
+function expandHome(inputPath) {
+  const text = String(inputPath || "").trim();
+  if (text === "~") return os.homedir();
+  if (text.startsWith("~/") || text.startsWith("~\\")) {
+    return path.join(os.homedir(), text.slice(2));
+  }
+  return text;
+}
+
+function stripQuotes(val) {
+  const s = String(val || "").trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1).trim();
+  }
+  return s;
+}
 
 function resolvePythonBin() {
   if (process.env.PYTHON_BIN) return process.env.PYTHON_BIN;
@@ -48,7 +66,7 @@ function loadDotEnv() {
       const eqIdx = trimmed.indexOf("=");
       if (eqIdx <= 0) continue;
       const k = trimmed.slice(0, eqIdx).trim();
-      const v = trimmed.slice(eqIdx + 1).trim();
+      const v = stripQuotes(trimmed.slice(eqIdx + 1));
       envMap[k] = v;
     }
   } catch (err) {
@@ -57,12 +75,28 @@ function loadDotEnv() {
   return envMap;
 }
 
+function loadPipelineOutputRoot() {
+  const cfgPath = path.join(FACTORY_ROOT, "config", "pipeline_config.yaml");
+  try {
+    if (!fs.existsSync(cfgPath)) return "";
+    const raw = fs.readFileSync(cfgPath, "utf8");
+    const match = raw.match(/^\s*content_output_root\s*:\s*(.+?)\s*$/m);
+    if (!match) return "";
+    const val = match[1].replace(/\s+#.*$/, "").trim();
+    return stripQuotes(val);
+  } catch {
+    return "";
+  }
+}
+
 function getOutputDirs() {
   const envMap = loadDotEnv();
-  const root =
-    process.env.CONTENT_OUTPUT_ROOT ||
-    envMap.CONTENT_OUTPUT_ROOT ||
+  const rawRoot =
+    (process.env.CONTENT_OUTPUT_ROOT || "").trim() ||
+    (envMap.CONTENT_OUTPUT_ROOT || "").trim() ||
+    loadPipelineOutputRoot() ||
     DEFAULT_OUTPUT_ROOT;
+  const root = expandHome(rawRoot);
   return {
     root,
     briefs: path.join(root, "00_情报与选题库"),
@@ -141,15 +175,42 @@ function countFilesRecursive(dirPath) {
   return count;
 }
 
+function isExecutableFile(filePath) {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) return false;
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return false;
+    if (process.platform === "win32") return true;
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function hasExecutableMonid() {
+  const candidates = [
+    path.join(process.env.APPDATA || "", "npm", "monid.cmd"),
+    "/opt/homebrew/bin/monid",
+    "/usr/local/bin/monid",
+    path.join(os.homedir(), ".npm-global", "bin", "monid"),
+  ];
+  for (const candidate of candidates) {
+    if (isExecutableFile(candidate)) return true;
+  }
+  const pathDirs = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
+  for (const dir of pathDirs) {
+    if (isExecutableFile(path.join(dir, "monid.cmd")) || isExecutableFile(path.join(dir, "monid"))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function collectHealth() {
   const envMap = loadDotEnv();
   const dirs = getOutputDirs();
-  const monidCmd = path.join(process.env.APPDATA || "", "npm", "monid.cmd");
-  const monidCli =
-    fs.existsSync(monidCmd) ||
-    (process.env.PATH || "")
-      .split(path.delimiter)
-      .some((p) => p && (fs.existsSync(path.join(p, "monid.cmd")) || fs.existsSync(path.join(p, "monid"))));
+  const monidCli = hasExecutableMonid();
   const xDir = path.join(FACTORY_ROOT, "vendor", "x-writing-agent");
   const corpusCount = countFilesRecursive(path.join(xDir, "corpus"));
 
