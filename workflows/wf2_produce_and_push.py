@@ -1,9 +1,11 @@
-"""Antigravity Workflow 2: Hot-sync x-writing-agent -> 3-line parallel production -> review dashboard."""
+"""Antigravity Workflow 2: Hot-sync x-writing-agent -> selective/3-line parallel production -> review dashboard."""
 
 import asyncio
 import json
+import re
 import shutil
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 PYTHON_BIN = shutil.which("python") or shutil.which("python3") or sys.executable
@@ -11,42 +13,159 @@ PYTHON_BIN = shutil.which("python") or shutil.which("python3") or sys.executable
 FACTORY_ROOT = Path(r"F:\_产品制作\content-factory")
 OUTPUT_ROOT = Path(r"F:\_内容生产")
 
-run_id = str(args.get("run_id") or "").strip()
-if not run_id:
-    raise ValueError("Workflow 2 requires args['run_id']")
+LINE_ALIASES = {
+    "x": "x",
+    "twitter": "x",
+    "xhs": "xhs",
+    "xiaohongshu": "xhs",
+    "小红书": "xhs",
+    "wechat": "wechat",
+    "wx": "wechat",
+    "gzh": "wechat",
+    "公众号": "wechat",
+}
+
+
+def _normalize_lines(raw_lines) -> list[str]:
+    if raw_lines is None or raw_lines == "":
+        return ["x", "xhs", "wechat"]
+    if isinstance(raw_lines, str):
+        tokens = [t.strip() for t in raw_lines.split(",") if t.strip()]
+    elif isinstance(raw_lines, (list, tuple, set)):
+        tokens = [str(t).strip() for t in raw_lines if str(t).strip()]
+    else:
+        raise ValueError(f"Unsupported args['lines'] type: {type(raw_lines).__name__}")
+    resolved: list[str] = []
+    for tok in tokens:
+        mapped = LINE_ALIASES.get(tok.lower()) or LINE_ALIASES.get(tok)
+        if not mapped:
+            raise ValueError(f"Unsupported line '{tok}'. Valid options: x, xhs, wechat")
+        if mapped not in resolved:
+            resolved.append(mapped)
+    if not resolved:
+        raise ValueError("args['lines'] resolved to empty list; specify at least one of x, xhs, wechat")
+    return resolved
+
+
+def _resolve_run_id(raw_run_id: str, raw_slug: str) -> str:
+    if raw_run_id:
+        return raw_run_id
+    now = datetime.now()
+    date_prefix = now.strftime("%Y%m%d")
+    cleaned = re.sub(r"[^a-z0-9_]+", "_", raw_slug.lower()).strip("_") if raw_slug else ""
+    slug = (cleaned or f"dropin_{now.strftime('%H%M%S')}")[:24].rstrip("_") or "dropin"
+    if re.match(r"^\d{8}_", slug):
+        return slug
+    return f"{date_prefix}_{slug}"
+
+
+selected_lines = _normalize_lines(args.get("lines"))
+raw_run_id = str(args.get("run_id") or "").strip()
+raw_slug = str(args.get("slug") or "").strip()
+run_id = _resolve_run_id(raw_run_id, raw_slug)
 
 angle = str(args.get("angle") or "按母素材包推荐的默认主切入角度执行").strip()
 xhs_mode = str(args.get("xhs_mode") or "video").strip().lower()
 push_typefully = bool(args.get("push_typefully", True))
+task_mode = str(args.get("task_mode") or "full").strip().lower()
+custom_instruction = str(args.get("custom_instruction") or "").strip()
+source_text = str(args.get("source_text") or "").strip()
+source_file = str(args.get("source_file") or "").strip()
+skip_sync = (
+    bool(args["skip_sync"])
+    if "skip_sync" in args and args["skip_sync"] is not None
+    else ("x" not in selected_lines)
+)
 
-brief_path = OUTPUT_ROOT / "00_情报与选题库" / run_id / "02_brief.md"
+brief_dir = OUTPUT_ROOT / "00_情报与选题库" / run_id
+brief_path = brief_dir / "02_brief.md"
+meta_path = brief_dir / "run_meta.json"
+
+existing_meta = {}
+if meta_path.exists():
+    try:
+        existing_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        existing_meta = {}
+
+entry_mode = str(existing_meta.get("entry_mode") or ("full" if brief_path.exists() else "dropin"))
+
 if not brief_path.exists():
-    raise FileNotFoundError(f"Brief file not found: {brief_path}")
+    raw_input_text = ""
+    if source_file:
+        src_p = Path(source_file)
+        if not src_p.exists():
+            raise FileNotFoundError(f"Source file not found: {src_p}")
+        raw_input_text = src_p.read_text(encoding="utf-8", errors="replace").strip()
+    elif source_text:
+        raw_input_text = source_text
+
+    if not raw_input_text:
+        raise FileNotFoundError(
+            f"Brief file not found: {brief_path}. "
+            "For drop-in execution without WF1, pass args['source_text'] or args['source_file']."
+        )
+
+    brief_dir.mkdir(parents=True, exist_ok=True)
+    (brief_dir / "00_source_input.md").write_text(raw_input_text, encoding="utf-8")
+    brief_doc = (
+        f"# 用户自带素材插入式接入 ({run_id})\n\n"
+        f"> 来源模式：插入式生产（跳过全网采集，直接基于用户提供素材执行 `task_mode={task_mode}`）。\n"
+        + (f"> 补充要求：{custom_instruction}\n" if custom_instruction else "")
+        + "\n## 原始输入素材\n\n"
+        + raw_input_text
+        + "\n"
+    )
+    brief_path.write_text(brief_doc, encoding="utf-8")
+    entry_mode = "dropin"
+
+    merged_stages = list(existing_meta.get("stages") or [])
+    if "brief_to_multi" not in merged_stages:
+        merged_stages.append("brief_to_multi")
+    meta_payload = {
+        "run_id": run_id,
+        "entry_mode": entry_mode,
+        "stages": merged_stages,
+        "default_tab": selected_lines[0],
+        "xhs_mode": "image_text" if xhs_mode in ("image", "image_text", "图文") else "video",
+        "note": custom_instruction or str(existing_meta.get("note") or ""),
+        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    meta_path.write_text(json.dumps(meta_payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 phase("Phase 1: 对标库热同步 (x-writing-agent)")
-sync_proc = await asyncio.create_subprocess_exec(
-    PYTHON_BIN,
-    str(FACTORY_ROOT / "scripts" / "sync_x_writing_agent.py"),
-    "--json",
-    cwd=str(FACTORY_ROOT),
-    stdout=asyncio.subprocess.PIPE,
-    stderr=asyncio.subprocess.PIPE,
-)
-sync_out, sync_err = await sync_proc.communicate()
-sync_txt = sync_out.decode("utf-8", errors="replace").strip()
-sync_info = {"status": "error", "error": sync_err.decode("utf-8", errors="replace")}
-if sync_txt:
-    try:
-        sync_info = json.loads(sync_txt)
-    except json.JSONDecodeError:
-        sync_info = {"status": "error", "error": sync_txt}
-
-if sync_info.get("status") == "ok":
-    log(f"对标库热同步成功 @ {sync_info.get('commit', '')[:8]}，共 {sync_info.get('corpus_count', 0)} 篇对标样本。")
+if skip_sync:
+    sync_info = {"status": "skipped", "reason": "X line not selected or skip_sync=True"}
+    log("已跳过 x-writing-agent 对标库热同步（本次未选 X 线或显式跳过）。")
 else:
-    log(f"[警告] 对标库热同步失败，将使用降级写作规范（请检查 .env 中的 GITHUB_X_WRITING_PAT）: {sync_info.get('error')}")
+    sync_proc = await asyncio.create_subprocess_exec(
+        PYTHON_BIN,
+        str(FACTORY_ROOT / "scripts" / "sync_x_writing_agent.py"),
+        "--json",
+        cwd=str(FACTORY_ROOT),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    sync_out, sync_err = await sync_proc.communicate()
+    sync_txt = sync_out.decode("utf-8", errors="replace").strip()
+    sync_info = {"status": "error", "error": sync_err.decode("utf-8", errors="replace")}
+    if sync_txt:
+        try:
+            sync_info = json.loads(sync_txt)
+        except json.JSONDecodeError:
+            sync_info = {"status": "error", "error": sync_txt}
 
-phase("Phase 2: 三线并发生产 (X / 小红书 / 公众号)")
+    if sync_info.get("status") == "ok":
+        log(f"对标库热同步成功 @ {sync_info.get('commit', '')[:8]}，共 {sync_info.get('corpus_count', 0)} 篇对标样本。")
+    else:
+        log(f"[警告] 对标库热同步失败，将使用降级写作规范（请检查 .env 中的 GITHUB_X_WRITING_PAT）: {sync_info.get('error')}")
+
+phase(f"Phase 2: 并发生产 ({', '.join(selected_lines)} | task_mode={task_mode})")
+extra_rule_block = (
+    f"\n额外强制约束（task_mode={task_mode}）：{custom_instruction}\n"
+    if custom_instruction
+    else f"\n当前任务模式：task_mode={task_mode}。\n"
+)
 
 
 async def run_x_line():
@@ -54,15 +173,22 @@ async def run_x_line():
     x_dir.mkdir(parents=True, exist_ok=True)
     x_agent_dir = FACTORY_ROOT / "vendor" / "x-writing-agent"
     punk_skill = FACTORY_ROOT / "vendor" / "Punk-Posters" / "skills" / "punk-cover" / "SKILL.md"
+    mode_guidance = {
+        "cover_only": "本次仅需读取文章/母素材并生成 16:9 横版封面保存到 cover.png，无需重写 article.md。",
+        "push_only": "本次仅需读取已有 article.md（若不存在再按母素材补全）并推送到 Typefully 草稿箱。",
+        "format_only": "本次为润色与去 AI 味排版模式：在不改变用户核心原意与结构的前提下优化节奏并保存至 article.md。",
+        "layout_only": "本次为润色与去 AI 味排版模式：在不改变用户核心原意与结构的前提下优化节奏并保存至 article.md。",
+    }.get(task_mode, "完整执行 X 长文撰写、16:9 封面生成与可选 Typefully 草稿推送。")
     try:
         res = await agent(
             prompt=f"""你是 X（推特）长文主笔与视觉制片人。
 1. 读取母素材包：{brief_path}
 2. 选定切入角度：{angle}
-3. 若目录 `{x_agent_dir}` 存在，请先读取其中的 `SKILL.md`、`rules/` 与 `corpus/` 最新对标文章，严格按其网感、结构与去 AI 味规则写作；若该目录尚未同步成功，则用专业一线构建者口吻撰写高密度长文（带实操证据与原链接）。
-4. 将 X 长文终稿保存到 `{x_dir / 'article.md'}`。
-5. 读取 `{punk_skill}`（若有），调用生图能力生成 16:9 横版封面保存到 `{x_dir / 'cover.png'}`（若生图失败则跳过封面仅记录原因）。
-6. {"调用 `" + str(FACTORY_ROOT / "publishers" / "typefully_client.py") + "`（参数：`--title \"<文章标题>\" --article \"" + str(x_dir / 'article.md') + "\" --out \"" + str(x_dir / 'typefully_draft.json') + "\"`，若有封面加上 `--cover \"" + str(x_dir / 'cover.png') + "\"`）将文章推入 Typefully 未发布草稿箱（严禁自动发布）。" if push_typefully else "本次配置不推送 Typefully，仅保存本地 article.md。"}
+3. {mode_guidance}{extra_rule_block}
+4. 若目录 `{x_agent_dir}` 存在，请先读取其中的 `SKILL.md`、`rules/` 与 `corpus/` 最新对标文章，严格按其网感、去 AI 味、断言节奏规则处理；若该目录尚未同步成功，则用专业一线构建者口吻撰写高密度长文（带实操证据与原链接）。
+5. **排版格式强制使用 X Article（长文章）格式，严禁拆成推文串（Thread）格式**：首行用 `# <文章主标题>`，正文仅使用二级章节 `## `（不使用 `###` 三级标题，可用独立 `**小节标题**` 代替）、`>` 金句引用块、结构化列表与文内相对路径配图 `![图注](images/...)`，将 X 长文终稿保存到 `{x_dir / 'article.md'}`（若 `task_mode=='cover_only'` 且文件已存在则保留）。
+6. {"本次为 push_only 模式，跳过封面生成。" if task_mode == "push_only" else f"读取 `{punk_skill}`（若有），调用生图能力生成 16:9 横版封面保存到 `{x_dir / 'cover.png'}`（若生图失败则跳过封面仅记录原因）。"}
+7. {"调用 `" + str(FACTORY_ROOT / "publishers" / "typefully_client.py") + "`（默认 `--mode article`，参数：`--title \"<文章标题>\" --article \"" + str(x_dir / 'article.md') + "\" --out \"" + str(x_dir / 'typefully_draft.json') + "\"`，若有封面加上 `--cover \"" + str(x_dir / 'cover.png') + "\"`）将文章推入 Typefully 原生 `x_article` 未发布草稿箱（严禁自动发布）。" if (push_typefully and task_mode != "cover_only") else "本次配置不推送 Typefully，仅保存本地产物。"}
 返回生成文件路径与草稿状态总结。""",
             schema={"type": "string"},
             role="X Line Producer",
@@ -79,11 +205,33 @@ async def run_xhs_line():
     xhs_dir.mkdir(parents=True, exist_ok=True)
     punk_skill = FACTORY_ROOT / "vendor" / "Punk-Posters" / "skills" / "punk-cover" / "SKILL.md"
     try:
-        if not is_img:
+        if task_mode == "cover_only":
+            res = await agent(
+                prompt=f"""你是小红书视觉封面制作人。
+1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `C:\\Users\\Mr Zhang\\.gemini\\config\\skills\\xiaohongshu-promo-studio\\references\\copywriting_compliance.md` 的封面防同质化与无二维码规范。{extra_rule_block}
+2. 参考 `{punk_skill}`，调用生图能力生成小红书 3:4 竖版封面保存到 `{xhs_dir / ('cover_3x4.png' if is_img else 'cover_xhs_3x4.png')}`{"（如需视频号同步，可额外生成 `cover_sph_6x7.png`）" if not is_img else ""}。
+返回产出文件路径列表。""",
+                schema={"type": "string"},
+                role="XHS Cover Producer",
+                model="inherit",
+            )
+        elif task_mode in ("format_only", "layout_only"):
+            target_file = xhs_dir / ("post.md" if is_img else "copywriting.md")
+            res = await agent(
+                prompt=f"""你是小红书 AI 实操文案排版与合规编辑。
+1. 先读取 `C:\\Users\\Mr Zhang\\.gemini\\config\\skills\\xiaohongshu-promo-studio\\references\\copywriting_compliance.md`，严格遵守「AI 领域实操博主」主定位与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
+2. 读取输入素材：{brief_path}（切入角度：{angle}）。{extra_rule_block}
+3. 在尽量保留用户原有核心信息与事实的前提下，完成小红书风格分段呼吸感排版、违禁词替换、爆款钩子标题备选（2-3 个）、正文与合规 `#` 标签配比，写入 `{target_file}`。
+返回产出文件路径及修改/合规检查要点。""",
+                schema={"type": "string"},
+                role="XHS Copy Formatter",
+                model="inherit",
+            )
+        elif not is_img:
             res = await agent(
                 prompt=f"""你是小红书 AI 实操视频主线策划。
 1. 先读取 `C:\\Users\\Mr Zhang\\.gemini\\config\\skills\\xiaohongshu-promo-studio\\SKILL.md` 及 `references/copywriting_compliance.md`，严格遵守「AI 领域实操与工具教程博主」主定位与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
-2. 读取母素材包：{brief_path}（聚焦角度：{angle}）。
+2. 读取母素材包：{brief_path}（聚焦角度：{angle}）。{extra_rule_block}
 3. 为本次选题输出完整视频筹备包至 `{xhs_dir}`：
    - `oral_script.md`：真人唠嗑口播逐字稿 + 对应分段时长估算；
    - `teleprompter.html`：离线大字滚动提词器网页；
@@ -97,7 +245,7 @@ async def run_xhs_line():
         else:
             res = await agent(
                 prompt=f"""你是小红书 AI 图文主理人。
-1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `C:\\Users\\Mr Zhang\\.gemini\\config\\skills\\xiaohongshu-promo-studio\\references\\copywriting_compliance.md` 的 2026 合规要求。
+1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `C:\\Users\\Mr Zhang\\.gemini\\config\\skills\\xiaohongshu-promo-studio\\references\\copywriting_compliance.md` 的 2026 合规要求。{extra_rule_block}
 2. 编写小红书高收藏干货图文脚本（标题备选、正文、标签）保存到 `{xhs_dir / 'post.md'}`。
 3. 参考 `{punk_skill}`，调用生图能力生成 3:4 竖版封面 `cover_3x4.png` 及核心信息卡片组图 `card_01.png`、`card_02.png` 落入 `{xhs_dir}`。
 返回产出文件列表。""",
@@ -116,26 +264,53 @@ async def run_wechat_line():
     xiaowan_skill = FACTORY_ROOT / "vendor" / "xiaowan-wechat-layout" / "SKILL.md"
     punk_skill = FACTORY_ROOT / "vendor" / "Punk-Posters" / "skills" / "punk-cover" / "SKILL.md"
     renderer = FACTORY_ROOT / "publishers" / "wechat_html_renderer.py"
+    is_layout_only = task_mode in ("layout_only", "format_only")
     try:
-        res = await agent(
-            prompt=f"""你是微信公众号深度专栏主笔与排版编辑。
-1. 读取母素材包：{brief_path}（切入角度：{angle}）。重点深挖「中国与国外差异对比」与可落地实操框架。
-2. 先阅读 `{xiaowan_skill}`，了解小晚同款阅读节奏、段落层级与三种同字号强调标记规则（`**黑粗主判断**`、`` `橙色概念` ``、`__橙细下划线短动作__`，`## 大章标题 | EN LABEL`）。
-3. 撰写深度长文 Markdown 并保存至 `{wx_dir / 'article.md'}`。
-4. 运行命令 `python "{renderer}" --input "{wx_dir / 'article.md'}" --output "{wx_dir / 'wechat_paste.html'}"` 生成可直接一键复制粘贴进公众号后台的移动端排版 HTML。
-5. 参考 `{punk_skill}`，生成 `21:9`（近似 `2.35:1`）公众号头图保存到 `{wx_dir / 'cover_2.35x1.png'}`。
+        if task_mode == "cover_only":
+            res = await agent(
+                prompt=f"""你是微信公众号视觉封面制作人。
+1. 读取母素材包：{brief_path}（切入角度：{angle}）。{extra_rule_block}
+2. 参考 `{punk_skill}`，生成 `21:9`（近似 `2.35:1`）公众号头图保存到 `{wx_dir / 'cover_2.35x1.png'}`。
 返回生成文件路径。""",
-            schema={"type": "string"},
-            role="WeChat Producer",
-            model="inherit",
-        )
+                schema={"type": "string"},
+                role="WeChat Cover Producer",
+                model="inherit",
+            )
+        else:
+            mode_block = (
+                "3. 本次为**正文已定稿、只排版（模式 B）**：严格保留输入文章原文内容与结构，不得擅自删改正文句子，仅补充章节英文小标（`## 大章标题 | EN LABEL`）和三种同字号强调标记，保存至"
+                if is_layout_only
+                else "3. 撰写深度长文 Markdown 并保存至"
+            )
+            cover_step = (
+                "5. 本次为纯排版模式，无需强制重新生图；若用户额外要求或目录暂无头图，可按需生成 `cover_2.35x1.png`。"
+                if is_layout_only
+                else f"5. 参考 `{punk_skill}`，生成 `21:9`（近似 `2.35:1`）公众号头图保存到 `{wx_dir / 'cover_2.35x1.png'}`。"
+            )
+            res = await agent(
+                prompt=f"""你是微信公众号深度专栏主笔与排版编辑。
+1. 读取母素材包：{brief_path}（切入角度：{angle}）。{"" if is_layout_only else "重点深挖「中国与国外差异对比」与可落地实操框架。"}{extra_rule_block}
+2. 先阅读 `{xiaowan_skill}`，了解小晚同款阅读节奏、段落层级与三种同字号强调标记规则（`**黑粗主判断**`、`` `橙色概念` ``、`__橙细下划线短动作__`，`## 大章标题 | EN LABEL`）。
+{mode_block} `{wx_dir / 'article.md'}`。
+4. 运行命令 `python "{renderer}" --input "{wx_dir / 'article.md'}" --output "{wx_dir / 'wechat_paste.html'}"` 生成可直接一键复制粘贴进公众号后台的移动端排版 HTML。
+{cover_step}
+返回生成文件路径。""",
+                schema={"type": "string"},
+                role="WeChat Producer",
+                model="inherit",
+            )
         return {"line": "wechat", "ok": True, "detail": res}
     except Exception as exc:
         return {"line": "wechat", "ok": False, "detail": f"公众号线异常: {exc}"}
 
 
+LINE_RUNNERS = {
+    "x": run_x_line,
+    "xhs": run_xhs_line,
+    "wechat": run_wechat_line,
+}
 line_results = await parallel(
-    [run_x_line, run_xhs_line, run_wechat_line],
+    [LINE_RUNNERS[line] for line in selected_lines],
     lambda fn: fn(),
 )
 for lr in line_results:
@@ -161,6 +336,10 @@ print(
     json.dumps(
         {
             "run_id": run_id,
+            "entry_mode": entry_mode,
+            "selected_lines": selected_lines,
+            "task_mode": task_mode,
+            "default_tab": selected_lines[0],
             "sync": sync_info,
             "lines": line_results,
             "review_html": str(review_html),

@@ -169,14 +169,27 @@ function collectRuns() {
 
   return Array.from(runIds)
     .sort((a, b) => b.localeCompare(a))
-    .map((rid) => ({
-      run_id: rid,
-      has_brief: fs.existsSync(path.join(dirs.briefs, rid, "02_brief.md")),
-      has_x: fs.existsSync(path.join(dirs.x_articles, rid, "article.md")),
-      has_xhs_video: fs.existsSync(path.join(dirs.xhs_video, rid)),
-      has_xhs_image: fs.existsSync(path.join(dirs.xhs_image, rid)),
-      has_wechat: fs.existsSync(path.join(dirs.wechat, rid, "article.md")),
-    }));
+    .map((rid) => {
+      const meta = readJsonSafe(path.join(dirs.briefs, rid, "run_meta.json"), {});
+      const xDir = path.join(dirs.x_articles, rid);
+      const wxDir = path.join(dirs.wechat, rid);
+      return {
+        run_id: rid,
+        entry_mode: typeof meta.entry_mode === "string" ? meta.entry_mode : "full",
+        entry_stages: Array.isArray(meta.stages) ? meta.stages : [],
+        has_brief: fs.existsSync(path.join(dirs.briefs, rid, "02_brief.md")),
+        has_x:
+          fs.existsSync(path.join(xDir, "article.md")) ||
+          fs.existsSync(path.join(xDir, "cover.png")) ||
+          fs.existsSync(path.join(xDir, "typefully_draft.json")),
+        has_xhs_video: countFilesRecursive(path.join(dirs.xhs_video, rid)) > 0,
+        has_xhs_image: countFilesRecursive(path.join(dirs.xhs_image, rid)) > 0,
+        has_wechat:
+          fs.existsSync(path.join(wxDir, "article.md")) ||
+          fs.existsSync(path.join(wxDir, "wechat_paste.html")) ||
+          fs.existsSync(path.join(wxDir, "cover_2.35x1.png")),
+      };
+    });
 }
 
 function loadRunDetail(runId) {
@@ -187,48 +200,113 @@ function loadRunDetail(runId) {
   const xhsIDir = path.join(dirs.xhs_image, runId);
   const wxDir = path.join(dirs.wechat, runId);
 
+  const meta = readJsonSafe(path.join(briefDir, "run_meta.json"), {});
   const summary = readJsonSafe(path.join(briefDir, "01_raw", "collection_summary.json"), {});
-  const hasVideo = fs.existsSync(xhsVDir);
-  const hasImage = fs.existsSync(xhsIDir);
-  const xhsDir = hasVideo ? xhsVDir : xhsIDir;
-  const xhsModeLabel = hasVideo ? "视频主线" : hasImage ? "图文辅线" : "未生成";
+  const hasVideo = countFilesRecursive(xhsVDir) > 0;
+  const hasImage = countFilesRecursive(xhsIDir) > 0;
+  const xhsDirs = [];
+  if (hasVideo) xhsDirs.push({ label: "视频主线", dir: xhsVDir });
+  if (hasImage) xhsDirs.push({ label: "图文辅线", dir: xhsIDir });
+  const xhsModeLabel =
+    hasVideo && hasImage ? "视频主线 + 图文辅线" : hasVideo ? "视频主线" : hasImage ? "图文辅线" : "未生成";
 
-  let xhsFiles = [];
-  try {
-    if (fs.existsSync(xhsDir)) {
-      xhsFiles = fs
-        .readdirSync(xhsDir, { withFileTypes: true })
+  const xhsFiles = [];
+  const docMap = new Map();
+  for (const entry of xhsDirs) {
+    try {
+      const names = fs
+        .readdirSync(entry.dir, { withFileTypes: true })
         .filter((e) => e.isFile())
         .map((e) => e.name)
         .sort();
+      for (const name of names) {
+        const displayName = xhsDirs.length > 1 ? `${entry.label}/${name}` : name;
+        xhsFiles.push(displayName);
+        if (/\.(md|txt)$/i.test(name)) {
+          const content = readTextSafe(path.join(entry.dir, name));
+          if (content) {
+            docMap.set(displayName, { name: displayName, baseName: name, content });
+          }
+        }
+      }
+    } catch {
+      // ignore unreadable xhs directory
     }
-  } catch {
-    xhsFiles = [];
   }
 
-  let xhsText = "";
-  for (const fname of ["oral_script.md", "copywriting.md", "post.md", "README.md"]) {
-    const p = path.join(xhsDir, fname);
-    if (fs.existsSync(p)) {
-      xhsText = readTextSafe(p);
-      break;
+  const docPriority = ["copywriting.md", "post.md", "oral_script.md", "README.md"];
+  const xhsDocs = Array.from(docMap.values())
+    .sort((a, b) => {
+      const ia = docPriority.indexOf(a.baseName);
+      const ib = docPriority.indexOf(b.baseName);
+      const ra = ia === -1 ? 99 : ia;
+      const rb = ib === -1 ? 99 : ib;
+      if (ra !== rb) return ra - rb;
+      return a.name.localeCompare(b.name);
+    })
+    .map(({ name, content }) => ({ name, content }));
+
+  const xhsText = xhsDocs.length > 0 ? xhsDocs[0].content : "";
+
+  let xhsCoverDataUri = "";
+  for (const coverName of ["cover_xhs_3x4.png", "cover_3x4.png", "cover_sph_6x7.png"]) {
+    for (const entry of xhsDirs) {
+      const uri = imageToDataUri(path.join(entry.dir, coverName));
+      if (uri) {
+        xhsCoverDataUri = uri;
+        break;
+      }
     }
+    if (xhsCoverDataUri) break;
   }
 
+  const briefMd = readTextSafe(path.join(briefDir, "02_brief.md"));
+  const sourceInputMd = readTextSafe(path.join(briefDir, "00_source_input.md"));
+  const xArticleMd = readTextSafe(path.join(xDir, "article.md"));
+  const xCoverDataUri = imageToDataUri(path.join(xDir, "cover.png"));
+  const typefullyDraftJson = readTextSafe(path.join(xDir, "typefully_draft.json"), 8000);
+  const wechatArticleMd = readTextSafe(path.join(wxDir, "article.md"));
+  const wechatCoverDataUri = imageToDataUri(path.join(wxDir, "cover_2.35x1.png"));
   const wxHtmlRaw = readTextSafe(path.join(wxDir, "wechat_paste.html"), 120000);
+  const wechatGzhSection = extractGzhSection(wxHtmlRaw);
+
+  const tabHasContent = {
+    brief: Boolean(briefMd || sourceInputMd),
+    x: Boolean(xArticleMd || xCoverDataUri || typefullyDraftJson),
+    xhs: Boolean(xhsText || xhsCoverDataUri || xhsFiles.length),
+    wechat: Boolean(wechatArticleMd || wechatGzhSection || wechatCoverDataUri),
+  };
+  let recommendedTab = "brief";
+  if (typeof meta.default_tab === "string" && tabHasContent[meta.default_tab]) {
+    recommendedTab = meta.default_tab;
+  } else {
+    for (const candidate of ["brief", "xhs", "wechat", "x"]) {
+      if (tabHasContent[candidate]) {
+        recommendedTab = candidate;
+        break;
+      }
+    }
+  }
+
   return {
     run_id: runId,
+    entry_mode: typeof meta.entry_mode === "string" ? meta.entry_mode : "full",
+    entry_stages: Array.isArray(meta.stages) ? meta.stages : [],
+    recommended_tab: recommendedTab,
     collection_platforms: summary.platforms || {},
-    brief_md: readTextSafe(path.join(briefDir, "02_brief.md")),
-    x_article_md: readTextSafe(path.join(xDir, "article.md")),
-    x_cover_data_uri: imageToDataUri(path.join(xDir, "cover.png")),
-    typefully_draft_json: readTextSafe(path.join(xDir, "typefully_draft.json"), 8000),
+    brief_md: briefMd,
+    source_input_md: sourceInputMd,
+    x_article_md: xArticleMd,
+    x_cover_data_uri: xCoverDataUri,
+    typefully_draft_json: typefullyDraftJson,
     xhs_mode_label: xhsModeLabel,
     xhs_files: xhsFiles,
+    xhs_docs: xhsDocs,
     xhs_text: xhsText,
-    wechat_article_md: readTextSafe(path.join(wxDir, "article.md")),
-    wechat_cover_data_uri: imageToDataUri(path.join(wxDir, "cover_2.35x1.png")),
-    wechat_gzh_section: extractGzhSection(wxHtmlRaw),
+    xhs_cover_data_uri: xhsCoverDataUri,
+    wechat_article_md: wechatArticleMd,
+    wechat_cover_data_uri: wechatCoverDataUri,
+    wechat_gzh_section: wechatGzhSection,
   };
 }
 
@@ -285,6 +363,10 @@ registerAppTool(
       "打开「内容工厂」可视化控制面板，查看全网情报母包、X/小红书/公众号成品、一键复制公众号排版或推送 Typefully 草稿。",
     inputSchema: {
       run_id: z.string().optional().describe("Optional run_id to focus"),
+      tab: z
+        .enum(["brief", "x", "xhs", "wechat"])
+        .optional()
+        .describe("Optional tab to focus"),
     },
     _meta: {
       ui: {
@@ -298,7 +380,7 @@ registerAppTool(
       },
     },
   },
-  async ({ run_id } = {}) => {
+  async ({ run_id, tab } = {}) => {
     const health = collectHealth();
     const runs = collectRuns();
     const selected = (run_id || "").trim() || (runs[0] ? runs[0].run_id : "");
@@ -306,6 +388,7 @@ registerAppTool(
       health,
       runs,
       selected_run_id: selected,
+      selected_tab: tab || "",
     };
     const summaryText =
       `已打开内容工厂控制面板：共 ${runs.length} 个生产批次` +

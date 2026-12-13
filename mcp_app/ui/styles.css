@@ -105,22 +105,161 @@ button.amber {
 
 .composer-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px;
   padding: 10px 16px;
   background: var(--color-background-secondary, #161b22);
   border-bottom: 1px solid var(--color-border-primary, #2b323b);
 }
 
-.composer-bar input[type="text"] {
-  flex: 1;
-  min-width: 220px;
+.composer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-primary, #2b323b);
+  background: var(--color-background-primary, #0f1419);
+}
+
+.mode-btn {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary, #9aa4b2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mode-btn.active {
+  background: var(--color-background-tertiary, #1f2630);
+  color: var(--color-text-primary, #e7e9ea);
+}
+
+.composer-hint {
+  font-size: 11px;
+  color: var(--color-text-tertiary, #7d8590);
+}
+
+.composer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.composer-bar input[type="text"],
+.dropin-panel select,
+.dropin-panel textarea {
   padding: 7px 11px;
   border-radius: 7px;
   border: 1px solid var(--color-border-primary, #2b323b);
   background: var(--color-background-primary, #0f1419);
   color: var(--color-text-primary, #e7e9ea);
   font-size: 13px;
+  font-family: inherit;
+}
+
+.composer-bar input[type="text"] {
+  flex: 1;
+  min-width: 220px;
+}
+
+.dropin-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dropin-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dropin-controls select {
+  flex: 1;
+  min-width: 220px;
+  font-size: 12px;
+}
+
+.dropin-panel textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 66px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--color-text-secondary, #9aa4b2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.check-label input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+}
+
+.wf2-lines {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border-secondary, #232a33);
+  background: var(--color-background-primary, #0f1419);
+}
+
+.run-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.run-badge-dropin {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  border: 1px solid #b17816;
+  color: #f0b95b;
+  background: rgba(177, 120, 22, 0.14);
+}
+
+.xhs-doc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.doc-tab-btn {
+  padding: 3px 9px;
+  font-size: 11px;
+  border-radius: 6px;
+  background: var(--color-background-primary, #0f1419);
+  border: 1px solid var(--color-border-primary, #2b323b);
+  color: var(--color-text-secondary, #9aa4b2);
+}
+
+.doc-tab-btn.active {
+  border-color: #1d9bf0;
+  color: #8ecdf8;
+  background: rgba(29, 155, 240, 0.12);
 }
 
 .notice-bar {

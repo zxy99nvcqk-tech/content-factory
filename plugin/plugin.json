@@ -2,12 +2,13 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "content-factory",
   "displayName": "内容工厂",
-  "version": "1.0.0",
-  "description": "纯本地全链路内容生产系统：6 路渐进式情报采集、人工交互把关、X/小红书/公众号三线并发生产与可视化控制面板。",
+  "version": "1.1.0",
+  "description": "纯本地全链路与任意环节插入式内容生产系统：支持 0→1（6 路采集/人工把关/X·小红书·公众号三线并发）及任意单环节插队接入与面板联动。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "/produce AI Agent 本地工作流最新玩法",
-    "打开内容工厂面板查看历史选题与成品",
-    "同步最新的 X 对标文章库并检查系统状态"
+    "把这段小红书文案按内容工厂流程排版并做合规检查",
+    "把这篇文章按小晚风格排成公众号一键复制 HTML",
+    "打开内容工厂面板查看历史选题与成品"
   ]
 }

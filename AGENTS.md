@@ -94,7 +94,60 @@
 
 ---
 
-## 2. 安全红线（所有智能体必须遵守）
+## 2. 任意环节插入式生产（Drop-In Entry）
+
+当用户不需要从 0 采集全网情报，而是直接从某个中间环节接入（如小红书文案排版、小晚风格公众号排版、X 文案推草稿、单平台封面或自带素材多线并发）时，按本节执行：
+
+### 2.1 初始化或附着标准批次
+
+```bash
+python scripts/init_dropin_run.py \
+  --stage <stage> \
+  [--run-id "<已有run_id>"] \
+  [--slug "<英文短标识>"] \
+  [--xhs-mode video|image_text] \
+  [--platform x|xhs|wechat] \
+  [--source-file "<素材文件>" | --source-text "<原始文案>"] \
+  [--note "<补充约束>"]
+```
+
+支持的 `--stage` 速查表：
+
+| `stage` | 适用场景 | 目标目录 | 默认面板 Tab |
+| :--- | :--- | :--- | :--- |
+| `collect` | 仅跑 6 路采集与 `02_brief.md` | `00_情报与选题库/<run_id>/01_raw` | `brief` |
+| `brief_to_multi` | 自带素材跳过采集，直接走多线并发 | `00_情报与选题库/<run_id>/` | `brief` |
+| `xhs_copy` | 小红书文案排版与 2026 合规检查 | `02_小红书/<图文辅线\|视频主线>/<run_id>/` | `xhs` |
+| `xhs_script` | 小红书唠嗑口播稿与提词器 | `02_小红书/视频主线/<run_id>/` | `xhs` |
+| `xhs_cover` | 小红书 / 视频号封面图 | `02_小红书/<图文辅线\|视频主线>/<run_id>/` | `xhs` |
+| `wechat_layout` | 公众号小晚风格排版（模式 B，不改正文）+ HTML | `03_微信公众号/<run_id>/` | `wechat` |
+| `wechat_write` | 公众号深度撰稿 + 小晚排版 + 头图 | `03_微信公众号/<run_id>/` | `wechat` |
+| `x_write` | X 推特长文写作 / 去 AI 味润色 | `01_X推特长文/<run_id>/` | `x` |
+| `x_push` | X 已有成稿直接推 Typefully 未发布草稿 | `01_X推特长文/<run_id>/` | `x` |
+| `cover_any` | 任意指定平台（`--platform x\|xhs\|wechat`）封面 | 对应平台 `<run_id>/` | 对应平台 Tab |
+| `review` | 重建总览验收台 HTML | `04_总览验收台/` | `brief` |
+
+### 2.2 Workflow 2 插入式参数（Antigravity `run_workflow`）
+
+`workflows/wf2_produce_and_push.py` 除原有 `{run_id, angle, xhs_mode, push_typefully}` 外，新增以下可选参数：
+- `lines`：指定运行产线子集（list 或逗号分隔字符串，如 `["xhs", "wechat"]` 或 `"xhs"`）；默认全选 `["x", "xhs", "wechat"]`。
+- `slug`：`run_id` 为空时自动按 `YYYYMMDD_<slug>` 生成批次 ID。
+- `source_text` / `source_file`：当 `02_brief.md` 不存在时自动生成自带素材母包并标记 `entry_mode: "dropin"`。
+- `task_mode`：`full`（默认）| `format_only` | `layout_only` | `cover_only` | `push_only`。
+- `custom_instruction`：透传给各选中产线的补充约束（如“正文已定稿不要改字”）。
+- `skip_sync`：默认当未选 `x` 线时自动跳过 `x-writing-agent` 热同步。
+
+### 2.3 收尾验收与联动
+
+单环节或子集生产完成后，统一执行：
+```bash
+python publishers/review_dashboard.py --run-id "<run_id>"
+```
+若已挂载 MCP Server，可调用 `open_content_studio(run_id="<run_id>", tab="<default_tab>")` 聚焦对应平台标签页。
+
+---
+
+## 3. 安全红线（所有智能体必须遵守）
 
 - **严禁自动公开发布**：调用 `publishers/typefully_client.py` 只允许创建未发布草稿，绝不得自行修改代码添加 `publish_at` 或绕过人工审核直接发帖。
 - **严禁泄露密钥**：不要在日志、回复、Markdown 成品或 Git 提交中打印或写入 `.env` 中的任何 API Key / PAT。

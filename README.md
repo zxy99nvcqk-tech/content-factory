@@ -1,6 +1,6 @@
 # Content Factory · 纯本地全链路内容生产系统
 
-一套面向 AI 智能体与创作者的纯本地全链路内容生产工程：支持 **6 路渐进式全网情报采集**、**母素材提炼与人工把关**、**X 推特长文 / 小红书（视频主线与图文辅线）/ 微信公众号三线并发生产**、**Typefully 草稿箱安全推送**，以及 **MCP App 可视化控制面板**。
+一套面向 AI 智能体与创作者的纯本地全链路内容生产工程：支持 **0→1 全链路**（6 路渐进式全网情报采集、母素材提炼与人工把关、X 推特长文 / 小红书 / 微信公众号三线并发生产）与 **任意环节插入式生产**（自带文案直接走小红书合规排版、小晚公众号排版、X 润色/存草稿、单平台封面或跳采并发），并配备 **Typefully 草稿箱安全推送** 与 **MCP App 可视化控制面板**。
 
 > 如果你是其他 AI 智能体（如 Claude Code、Cursor、Codex、OpenClaw 或另一套 Antigravity 实例），请优先阅读根目录的 [`AGENTS.md`](./AGENTS.md) 获取标准化调用协议与命令行入口。
 
@@ -131,6 +131,18 @@ python publishers/typefully_client.py \
 ```bash
 python publishers/review_dashboard.py --run-id "20261129_ai_agent_workflow"
 ```
+
+### 6. 插入式单环节批次初始化（任意环节接入）
+
+```bash
+python scripts/init_dropin_run.py \
+  --stage xhs_copy \
+  --slug "xhs_copy_format" \
+  --source-file path/to/draft.md \
+  --note "保留原意，仅做小红书分段排版与合规词检查"
+```
+
+支持 `--stage`：`collect`、`brief_to_multi`、`xhs_copy`、`xhs_script`、`xhs_cover`、`wechat_layout`、`wechat_write`、`x_write`、`x_push`、`cover_any`、`review`。可通过 `--run-id` 附着已有批次继续接力下一环节。
 
 ---
 

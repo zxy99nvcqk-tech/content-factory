@@ -1,20 +1,25 @@
 ---
 name: produce
-description: 纯本地全链路内容生产系统（方案1极简唤起+交互式点选确认，并联动内容工厂侧边面板）。当用户输入「/produce」「跑内容生产：XXX」「选题：XXX」「启动内容生产」「一鱼三吃内容生产」或要求「打开内容工厂面板」时激活。
+description: 纯本地全链路与任意环节插入式内容生产系统（支持 0→1 全链路生产、任意单环节插队接入、交互式点选确认与内容工厂侧边面板联动）。当用户输入「/produce」「跑内容生产：XXX」「选题：XXX」「启动内容生产」「一鱼三吃内容生产」「打开内容工厂面板」，或要求按内容工厂流程处理任意单个环节时激活——例如：小红书文案排版/合规优化、生成口播稿或提词器、公众号小晚风格排版或转一键复制 HTML、X 推特长文写作/润色/推 Typefully 草稿、平台封面图生成、仅做全网情报采集、或自带素材跳过采集直接做单线/多线生产。
 ---
 
-# `/produce` · 全链路内容生产与交互控制
+# `/produce` · 全链路与任意环节插入式内容生产
 
-本 Skill 配合插件内置的 **「内容工厂」MCP App 面板**（工具 `open_content_studio`）以及 `F:\_产品制作\content-factory\` 编排工程工作。
-
-## 快捷入口
-
-- **用户只说“打开内容工厂 / 看面板 / 看历史成品”**：直接调用 `open_content_studio` 即可在右侧辅屏拉起可视化控制面板（不需跑采集）。
-- **用户输入 `/produce <idea>` 或 `选题：<idea>` 或 `跑内容生产：<idea>`**：按以下两段式交互 SOP 执行。
+本 Skill 配合插件内置的 **「内容工厂」MCP App 面板**（工具 `open_content_studio`）以及 `F:\_产品制作\content-factory\` 编排工程工作。支持 **三大入口**：看面板、0→1 全链路、任意环节插入式接入（Drop-In Entry）。
 
 ---
 
-## 第一阶段：6 路情报采集与母素材提炼（Workflow 1）
+## 入口 A：仅看面板 / 历史成品
+
+- **用户只说“打开内容工厂 / 看面板 / 看历史成品”**：直接调用 `open_content_studio()` 即可在右侧辅屏拉起可视化控制面板（不需跑采集）。
+
+---
+
+## 入口 B：0→1 全链路生产（用户输入 `/produce <idea>`、`选题：<idea>` 或 `跑内容生产：<idea>`）
+
+按以下两段式交互 SOP 执行：
+
+### 第一阶段：6 路情报采集与母素材提炼（Workflow 1）
 
 1. 调用 `run_workflow` 执行：
    - `ScriptPath`: `F:\_产品制作\content-factory\workflows\wf1_collect_and_brief.py`
@@ -30,9 +35,7 @@ description: 纯本地全链路内容生产系统（方案1极简唤起+交互�
      - `(Recommended) 推送到 Typefully 草稿箱（只存草稿，绝不自动发布）`
      - `仅保存本地 Markdown，暂不推送`
 
----
-
-## 第二阶段：热同步与三线并发生产（Workflow 2）
+### 第二阶段：热同步与三线并发生产（Workflow 2）
 
 收到用户点选结果后，立即调用 `run_workflow` 执行：
 - `ScriptPath`: `F:\_产品制作\content-factory\workflows\wf2_produce_and_push.py`
@@ -50,3 +53,59 @@ description: 纯本地全链路内容生产系统（方案1极简唤起+交互�
 Workflow 2 完成后：
 1. 调用 **`open_content_studio(run_id="<run_id>")`** 在右侧辅屏自动打开/刷新「内容工厂」控制面板，方便用户直接预览文稿、封面图、一键复制小晚同款公众号富文本或核验 Typefully 草稿回执；
 2. 同时附上 `F:\_内容生产\04_总览验收台\<run_id>_review.html` 与各分类产出目录链接。
+
+---
+
+## 入口 C：任意环节插入式生产（Drop-In Entry）
+
+当用户带着现成草稿、局部需求或“走内容工厂流程处理某一步”介入时（未提供全链路采集需求），**不强跑 6 路采集**，而是精准路由到对应环节：
+
+### 11 环节标准路由表
+
+| 用户意图关键词 | `stage` | 核心规范 / 执行脚本 | 落盘目标目录 | 面板 Tab |
+| :--- | :--- | :--- | :--- | :--- |
+| 只要全网采集 / 只要情报母包 | `collect` | 运行 `workflows/wf1_collect_and_brief.py`（止步于 `02_brief.md`） | `00_情报与选题库/<run_id>/` | `brief` |
+| 自带素材 / 已有文案跳过采集多线生产 | `brief_to_multi` | `wf2_produce_and_push.py`（传 `lines`、`source_text`/`source_file`、`task_mode`） | 各选中平台 `<run_id>/` | `brief` 或首条选中产线 |
+| 小红书文案排版 / 改写 / 2026 合规检查 | `xhs_copy` | 读取 `xiaohongshu-promo-studio/references/copywriting_compliance.md` | `02_小红书/图文辅线/<run_id>/post.md`（或视频主线 `copywriting.md`） | `xhs` |
+| 小红书唠嗑口播稿 / 提词器 / 视频脚本 | `xhs_script` | 读取 `xiaohongshu-promo-studio/SKILL.md` 与 `copywriting_compliance.md` | `02_小红书/视频主线/<run_id>/oral_script.md` 等 | `xhs` |
+| 小红书 / 视频号封面设计 | `xhs_cover` | 读取 `vendor/Punk-Posters/skills/punk-cover/SKILL.md` + `copywriting_compliance.md` | `02_小红书/<主线或辅线>/<run_id>/cover_*.png` | `xhs` |
+| 公众号小晚风格排版 / 转一键复制 HTML | `wechat_layout` | 读取 `vendor/xiaowan-wechat-layout/SKILL.md`（模式 B）+ 运行 `publishers/wechat_html_renderer.py` | `03_微信公众号/<run_id>/article.md` + `wechat_paste.html` | `wechat` |
+| 公众号写稿 + 小晚排版全套 | `wechat_write` | 读取 `vendor/xiaowan-wechat-layout/SKILL.md` + `wechat_html_renderer.py` + 可选 `cover_2.35x1.png` | `03_微信公众号/<run_id>/` | `wechat` |
+| X 长文写作 / 去 AI 味润色 | `x_write` | 可选 `scripts/sync_x_writing_agent.py` + 读 `vendor/x-writing-agent/`（**默认产出原生 X Article 长文章格式：`#` 主标题 + `##` 章节 + `>` 引用 + 内嵌配图，严禁拆成推文串**） | `01_X推特长文/<run_id>/article.md` | `x` |
+| X 文案直接存 Typefully 草稿箱 | `x_push` | 运行 `publishers/typefully_client.py`（默认 `--mode article` 推原生 `x_article` 长文章，自动上传内嵌配图；严禁自动发布） | `01_X推特长文/<run_id>/typefully_draft.json` | `x` |
+| 为任意平台生成封面图（Punk 风格） | `cover_any` | 读取 `vendor/Punk-Posters/skills/punk-cover/SKILL.md`，传 `--platform x\|xhs\|wechat` | 对应平台 `<run_id>/` | 对应平台 Tab |
+| 刷新或重建总览验收台 HTML | `review` | 运行 `publishers/review_dashboard.py --run-id <run_id>` | `04_总览验收台/<run_id>_review.html` | `brief` |
+
+### 4 步插入式标准 SOP
+
+1. **初始化或附着标准批次**：
+   运行命令行获取标准化 `run_id`、落盘路径并写入 `run_meta.json`（若用户指定继续完善某个已有批次，则传 `--run-id <已有run_id>` 附着复用）：
+   ```bash
+   python F:\_产品制作\content-factory\scripts\init_dropin_run.py \
+     --stage <stage> \
+     [--run-id "<已有run_id>"] \
+     [--slug "<英文短标识>"] \
+     [--xhs-mode video|image_text] \
+     [--platform x|xhs|wechat] \
+     [--source-file "<本地文件路径>"] \
+     [--note "<用户补充约束>"]
+   ```
+   （如素材文本较短或方便写文件，可先写入 `00_source_input.md` 或传 `--source-text`。）
+
+2. **按环节类型执行内容工厂流程**：
+   - **轻量单环节直通执行（如 `xhs_copy` / `wechat_layout` / `x_push` / `cover_any` / `xhs_script` / `wechat_write` / `x_write`）**：
+     无需拉起重型多 Agent 编排，直接在当前会话严格读取上表对应的规范文件（如 `copywriting_compliance.md`、`xiaowan-wechat-layout/SKILL.md`、`x-writing-agent`、`punk-cover/SKILL.md`）并执行对应渲染/推送脚本，将成品写回 `target_dir`。
+     - **保原意约束**：排版与润色默认保留用户核心原意与信息点；若用户明确表示“正文已定稿不要改字”，则严格遵循模式 B，**绝不擅自删改正文句子**，仅做结构加标、HTML 渲染与合规风险提示。
+   - **自带素材多线并发（`brief_to_multi`）**：
+     调用 `run_workflow` 运行 `workflows/wf2_produce_and_push.py`，传入 `lines`（如 `["xhs", "wechat"]`）、`source_text` 或 `source_file`、`task_mode`（`full` / `format_only` / `layout_only` / `cover_only` / `push_only`）、`custom_instruction` 与 `xhs_mode` / `push_typefully`。
+   - **仅情报采集（`collect`）**：
+     调用 `run_workflow` 运行 `workflows/wf1_collect_and_brief.py`（传入 `idea`、`slug`、`platforms`），生成 `02_brief.md` 后直接交付结果，不自动进入 WF2。
+
+3. **刷新总览验收台**：
+   ```bash
+   python F:\_产品制作\content-factory\publishers\review_dashboard.py --run-id "<run_id>"
+   ```
+
+4. **联动侧边面板并直接交付成品**：
+   - 调用 `open_content_studio(run_id="<run_id>", tab="<default_tab>")` 自动在右侧辅屏定位到对应平台标签页；
+   - 在对话回复中**直接给出成品全文或核心结果**（方便用户即拿即用），附上落盘文件与 `review.html` 点击链接，并提示用户可随时基于同一个 `run_id` 继续接力下一环节（例如：“下一步如需配封面、转公众号排版或推 Typefully 草稿，直接告诉我即可沿用批次 `<run_id>` 继续制作”）。

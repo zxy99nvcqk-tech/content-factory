@@ -10,6 +10,9 @@ const state = {
   selectedRunId: "",
   detail: null,
   activeTab: "brief",
+  activeXhsDoc: "",
+  composerMode: "full",
+  explicitTab: false,
   canMessage: false,
   busy: false,
 };
@@ -78,12 +81,14 @@ function renderRunsList() {
   const host = document.getElementById("runs-list");
   if (!host) return;
   if (!state.runs.length) {
-    host.innerHTML = '<div style="color:var(--color-text-secondary,#9aa4b2);font-size:12px;">暂无历史生产批次。<br/>可点击上方「发起 6 路采集」开始。</div>';
+    host.innerHTML = '<div style="color:var(--color-text-secondary,#9aa4b2);font-size:12px;">暂无历史生产批次。<br/>可点击上方「发起 6 路采集」或切换「⚡ 插入式单环节」开始。</div>';
     return;
   }
   host.innerHTML = state.runs
     .map((r) => {
       const active = r.run_id === state.selectedRunId ? "active" : "";
+      const isDropin = r.entry_mode === "dropin";
+      const dropinBadge = isDropin ? '<span class="run-badge-dropin">⚡ 插入式</span>' : "";
       const dots = [
         r.has_brief ? "母包" : "",
         r.has_x ? "X" : "",
@@ -93,27 +98,52 @@ function renderRunsList() {
         .filter(Boolean)
         .map((tag) => `<span>· ${tag}</span>`)
         .join(" ");
+      const stageHint =
+        !dots && Array.isArray(r.entry_stages) && r.entry_stages.length
+          ? `<span>${escapeHtml(r.entry_stages.join(", "))}</span>`
+          : "";
       return `
         <button class="run-item ${active}" data-run-id="${escapeHtml(r.run_id)}">
-          <div class="run-id">${escapeHtml(r.run_id)}</div>
-          <div class="run-dots">${dots || "<span>仅原始采集</span>"}</div>
+          <div class="run-head">
+            <div class="run-id">${escapeHtml(r.run_id)}</div>
+            ${dropinBadge}
+          </div>
+          <div class="run-dots">${dots || stageHint || "<span>仅原始采集</span>"}</div>
         </button>`;
     })
     .join("");
 
   host.querySelectorAll(".run-item").forEach((btn) => {
-    btn.addEventListener("click", () => selectRun(btn.dataset.runId));
+    btn.addEventListener("click", () => {
+      state.explicitTab = false;
+      selectRun(btn.dataset.runId);
+    });
   });
+}
+
+function updateDropinAttachState() {
+  const cb = document.getElementById("dropin-attach");
+  const txt = document.getElementById("dropin-attach-text");
+  if (!cb || !txt) return;
+  if (state.selectedRunId) {
+    cb.disabled = false;
+    txt.textContent = `附着到当前批次 (${state.selectedRunId})`;
+  } else {
+    cb.checked = false;
+    cb.disabled = true;
+    txt.textContent = "附着到当前选中批次（请先选择）";
+  }
 }
 
 function renderDetail() {
   const wf2Bar = document.getElementById("wf2-bar");
   const host = document.getElementById("tab-content");
+  updateDropinAttachState();
   if (!host) return;
 
   if (!state.selectedRunId) {
     if (wf2Bar) wf2Bar.classList.add("hidden");
-    host.innerHTML = '<div class="content-card">请在左侧选择一个批次，或先输入 Idea 发起新生产任务。</div>';
+    host.innerHTML = '<div class="content-card">请在左侧选择一个批次，或使用上方「0→1 全链路 / ⚡ 插入式单环节」发起生产任务。</div>';
     return;
   }
 
@@ -135,18 +165,27 @@ function renderDetail() {
     const badges = Object.entries(d.collection_platforms || {})
       .map(([name, info]) => `<span class="pill ${info.ok ? "ok" : "warn"}">${escapeHtml(name)}: ${info.count || 0} 条 (${info.window_days_hit || "-"}d)</span>`)
       .join(" ");
+    const dropinPill =
+      d.entry_mode === "dropin"
+        ? `<span class="pill ok">⚡ 插入式生产${d.entry_stages?.length ? ` · ${escapeHtml(d.entry_stages.join(", "))}` : ""}</span>`
+        : "";
+    const briefContent = d.brief_md || d.source_input_md || "";
+    const briefTitle =
+      !d.brief_md && d.source_input_md
+        ? "00 · 插入式输入素材（00_source_input.md）"
+        : "00 · 全网情报母素材包";
     host.innerHTML = `
       <div class="content-card">
         <div class="card-header">
-          <strong>00 · 全网情报母素材包</strong>
+          <strong>${briefTitle}</strong>
           <div class="card-actions">
             <button id="btn-copy-brief">复制母包</button>
           </div>
         </div>
-        <div class="health-pills">${badges || '<span class="pill">无采集记录</span>'}</div>
-        <pre class="doc-box">${escapeHtml(d.brief_md || "暂无 02_brief.md")}</pre>
+        <div class="health-pills">${dropinPill} ${badges || (!dropinPill ? '<span class="pill">无采集记录</span>' : "")}</div>
+        <pre class="doc-box">${escapeHtml(briefContent || "暂无 02_brief.md / 00_source_input.md")}</pre>
       </div>`;
-    document.getElementById("btn-copy-brief")?.addEventListener("click", () => copyPlainText(d.brief_md || ""));
+    document.getElementById("btn-copy-brief")?.addEventListener("click", () => copyPlainText(briefContent));
     return;
   }
 
@@ -175,6 +214,27 @@ function renderDetail() {
 
   if (state.activeTab === "xhs") {
     const files = (d.xhs_files || []).join(", ") || "暂无文件";
+    const docs = Array.isArray(d.xhs_docs) ? d.xhs_docs : [];
+    const activeDoc =
+      docs.find((doc) => doc.name === state.activeXhsDoc) ||
+      docs[0] ||
+      null;
+    if (activeDoc) {
+      state.activeXhsDoc = activeDoc.name;
+    }
+    const displayedText = activeDoc ? activeDoc.content : (d.xhs_text || "");
+    const coverHtml = d.xhs_cover_data_uri
+      ? `<img class="cover-preview" src="${d.xhs_cover_data_uri}" alt="XHS Cover" />`
+      : "";
+    const docTabsHtml =
+      docs.length > 1
+        ? `<div class="xhs-doc-tabs">${docs
+            .map(
+              (doc) =>
+                `<button type="button" class="doc-tab-btn ${doc.name === state.activeXhsDoc ? "active" : ""}" data-doc-name="${escapeHtml(doc.name)}">${escapeHtml(doc.name)}</button>`
+            )
+            .join("")}</div>`
+        : "";
     host.innerHTML = `
       <div class="content-card">
         <div class="card-header">
@@ -184,9 +244,17 @@ function renderDetail() {
           </div>
         </div>
         <div style="font-size:12px;color:var(--color-text-secondary,#9aa4b2);">目录文件：${escapeHtml(files)}</div>
-        <pre class="doc-box">${escapeHtml(d.xhs_text || "尚未生成小红书内容")}</pre>
+        ${coverHtml}
+        ${docTabsHtml}
+        <pre class="doc-box">${escapeHtml(displayedText || "尚未生成小红书内容")}</pre>
       </div>`;
-    document.getElementById("btn-copy-xhs")?.addEventListener("click", () => copyPlainText(d.xhs_text || ""));
+    host.querySelectorAll(".doc-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.activeXhsDoc = btn.dataset.docName || "";
+        renderDetail();
+      });
+    });
+    document.getElementById("btn-copy-xhs")?.addEventListener("click", () => copyPlainText(displayedText));
     return;
   }
 
@@ -284,10 +352,20 @@ async function refreshAll(preferRunId = "") {
 async function selectRun(runId) {
   state.selectedRunId = runId;
   state.detail = null;
+  state.activeXhsDoc = "";
   renderRunsList();
   renderDetail();
   try {
     state.detail = await callServer("app_get_run_detail", { run_id: runId });
+    if (
+      !state.explicitTab &&
+      state.activeTab === "brief" &&
+      state.detail &&
+      !state.detail.brief_md &&
+      state.detail.recommended_tab
+    ) {
+      state.activeTab = state.detail.recommended_tab;
+    }
     renderDetail();
   } catch (err) {
     showToast(`读取批次失败: ${err.message || err}`);
@@ -343,22 +421,66 @@ async function startWf1FromComposer() {
   }
 }
 
+function setComposerMode(mode) {
+  state.composerMode = mode === "dropin" ? "dropin" : "full";
+  document.getElementById("mode-btn-full")?.classList.toggle("active", state.composerMode === "full");
+  document.getElementById("mode-btn-dropin")?.classList.toggle("active", state.composerMode === "dropin");
+  document.getElementById("full-panel")?.classList.toggle("hidden", state.composerMode !== "full");
+  document.getElementById("dropin-panel")?.classList.toggle("hidden", state.composerMode !== "dropin");
+}
+
+async function startDropinFromComposer() {
+  const stageSel = document.getElementById("dropin-stage");
+  const stage = stageSel?.value || "xhs_copy";
+  const stageLabel = stageSel?.selectedOptions?.[0]?.textContent || stage;
+  const rawInput = (document.getElementById("dropin-input")?.value || "").trim();
+  if (!rawInput) {
+    showToast("请先粘贴原始文案、素材或文件路径");
+    return;
+  }
+  const attachChecked = Boolean(document.getElementById("dropin-attach")?.checked && state.selectedRunId);
+  const attachPart = attachChecked ? `，附着到现有批次 ${state.selectedRunId}` : "";
+  const msg =
+    `/produce [插入式生产] 环节：${stage}（${stageLabel}）${attachPart}\n\n` +
+    `请按内容工厂对应环节规范直接处理以下素材，落盘到标准目录并刷新总览验收台与内容工厂面板：\n` +
+    `---\n${rawInput}`;
+  try {
+    await app.sendMessage({
+      role: "user",
+      content: [{ type: "text", text: msg }],
+    });
+    showToast(`已发起插入式环节：${stageLabel}`);
+    document.getElementById("dropin-input").value = "";
+  } catch (err) {
+    showToast(`发送失败: ${err.message || err}`);
+  }
+}
+
 async function startWf2FromPanel() {
   if (!state.selectedRunId) return;
+  const selectedLines = [];
+  if (document.getElementById("wf2-line-x")?.checked) selectedLines.push("x");
+  if (document.getElementById("wf2-line-xhs")?.checked) selectedLines.push("xhs");
+  if (document.getElementById("wf2-line-wechat")?.checked) selectedLines.push("wechat");
+  if (!selectedLines.length) {
+    showToast("请至少勾选一条生产线");
+    return;
+  }
   const angle = (document.getElementById("wf2-angle")?.value || "").trim() || "按 02_brief.md 推荐主角度执行";
   const xhsMode = document.getElementById("wf2-xhs-mode")?.value || "video";
   const pushTf = document.getElementById("wf2-push-tf")?.value !== "false";
+  const linesText = selectedLines.length === 3 ? "三线并发" : `指定产线 lines=${selectedLines.join(",")}`;
   try {
     await app.sendMessage({
       role: "user",
       content: [
         {
           type: "text",
-          text: `确认基于批次 ${state.selectedRunId} 执行第二阶段三线生产：切入角度「${angle}」，小红书模式=${xhsMode}，推送Typefully草稿=${pushTf}。请运行 wf2_produce_and_push.py 并在完成后刷新内容工厂面板。`,
+          text: `确认基于批次 ${state.selectedRunId} 执行第二阶段${linesText}生产（lines=${selectedLines.join(",")}）：切入角度「${angle}」，小红书模式=${xhsMode}，推送Typefully草稿=${pushTf}。请运行 wf2_produce_and_push.py 并在完成后刷新内容工厂面板。`,
         },
       ],
     });
-    showToast("已触发三线并发生产");
+    showToast(`已触发${linesText}生产`);
   } catch (err) {
     showToast(`触发失败: ${err.message || err}`);
   }
@@ -367,13 +489,17 @@ async function startWf2FromPanel() {
 function wireEvents() {
   document.getElementById("btn-refresh")?.addEventListener("click", () => refreshAll(state.selectedRunId));
   document.getElementById("btn-sync")?.addEventListener("click", syncBenchmark);
+  document.getElementById("mode-btn-full")?.addEventListener("click", () => setComposerMode("full"));
+  document.getElementById("mode-btn-dropin")?.addEventListener("click", () => setComposerMode("dropin"));
   document.getElementById("btn-start-wf1")?.addEventListener("click", startWf1FromComposer);
+  document.getElementById("btn-start-dropin")?.addEventListener("click", startDropinFromComposer);
   document.getElementById("btn-start-wf2")?.addEventListener("click", startWf2FromPanel);
   document.getElementById("idea-input")?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") startWf1FromComposer();
   });
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      state.explicitTab = true;
       state.activeTab = btn.dataset.tab;
       renderDetail();
     });
@@ -389,6 +515,10 @@ app.ontoolresult = (result) => {
   if (payload.health) state.health = payload.health;
   if (Array.isArray(payload.runs)) state.runs = payload.runs;
   if (payload.selected_run_id) state.selectedRunId = payload.selected_run_id;
+  if (payload.selected_tab) {
+    state.activeTab = payload.selected_tab;
+    state.explicitTab = true;
+  }
   if (payload.detail) state.detail = payload.detail;
   renderHealth();
   renderRunsList();
