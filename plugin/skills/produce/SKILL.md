@@ -72,7 +72,7 @@ Workflow 2 完成后：
 | 公众号小晚风格排版 / 转一键复制 HTML | `wechat_layout` | 读取 `vendor/xiaowan-wechat-layout/SKILL.md`（模式 B）+ 运行 `.venv/bin/python publishers/wechat_html_renderer.py` | `03_微信公众号/<run_id>/article.md` + `wechat_paste.html` | `wechat` |
 | 公众号写稿 + 小晚排版全套 | `wechat_write` | 读取 `vendor/xiaowan-wechat-layout/SKILL.md` + `.venv/bin/python publishers/wechat_html_renderer.py` + 可选 `cover_2.35x1.png` | `03_微信公众号/<run_id>/` | `wechat` |
 | X 长文写作 / 去 AI 味润色 | `x_write` | 可选 `.venv/bin/python scripts/sync_x_writing_agent.py` + 读 `vendor/x-writing-agent/`（**默认产出原生 X Article 长文章格式：`#` 主标题 + `##` 章节 + `>` 引用 + 内嵌配图，严禁拆成推文串**） | `01_X推特长文/<run_id>/article.md` | `x` |
-| X 文案直接存 Typefully 草稿箱 | `x_push` | 运行 `.venv/bin/python publishers/typefully_client.py`（默认 `--mode article` 推原生 `x_article` 长文章，自动上传内嵌配图；严禁自动发布） | `01_X推特长文/<run_id>/typefully_draft.json` | `x` |
+| X 文案直接存 Typefully 草稿箱 | `x_push` | 在仓库根目录运行 `.venv/bin/python -B -m publishers.typefully_client`（默认 `--mode article` 推原生 `x_article` 长文章，自动上传内嵌配图；严禁自动发布） | `01_X推特长文/<run_id>/typefully_draft.json` | `x` |
 | 为任意平台生成封面图（Punk 风格） | `cover_any` | 读取 `vendor/Punk-Posters/skills/punk-cover/SKILL.md`，传 `--platform x\|xhs\|wechat` | 对应平台 `<run_id>/` | 对应平台 Tab |
 | 刷新或重建总览验收台 HTML | `review` | 运行 `.venv/bin/python publishers/review_dashboard.py --run-id <run_id>` | `04_总览验收台/<run_id>_review.html` | `brief` |
 

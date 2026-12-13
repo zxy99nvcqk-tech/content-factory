@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -75,28 +75,26 @@ function loadDotEnv() {
   return envMap;
 }
 
-function loadPipelineOutputRoot() {
-  const cfgPath = path.join(FACTORY_ROOT, "config", "pipeline_config.yaml");
+function resolveOutputRoot(options = {}) {
+  const args = ["-B", "-m", "collectors.common", "--print-output-root"];
+  if (options.configPath) args.push("--config", String(options.configPath));
+  if (options.envPath) args.push("--env-file", String(options.envPath));
   try {
-    if (!fs.existsSync(cfgPath)) return "";
-    const raw = fs.readFileSync(cfgPath, "utf8");
-    const match = raw.match(/^\s*content_output_root\s*:\s*(.+?)\s*$/m);
-    if (!match) return "";
-    const val = match[1].replace(/\s+#.*$/, "").trim();
-    return stripQuotes(val);
+    const out = execFileSync(PYTHON_BIN, args, {
+      cwd: FACTORY_ROOT,
+      encoding: "utf8",
+      timeout: 10000,
+    }).trim();
+    if (out) return out;
   } catch {
-    return "";
+    // Fallback when .venv or Python dependencies are unavailable
   }
+  const rawRoot = (process.env.CONTENT_OUTPUT_ROOT || "").trim() || DEFAULT_OUTPUT_ROOT;
+  return expandHome(rawRoot);
 }
 
-function getOutputDirs() {
-  const envMap = loadDotEnv();
-  const rawRoot =
-    (process.env.CONTENT_OUTPUT_ROOT || "").trim() ||
-    (envMap.CONTENT_OUTPUT_ROOT || "").trim() ||
-    loadPipelineOutputRoot() ||
-    DEFAULT_OUTPUT_ROOT;
-  const root = expandHome(rawRoot);
+function getOutputDirs(options = {}) {
+  const root = resolveOutputRoot(options);
   return {
     root,
     briefs: path.join(root, "00_情报与选题库"),
@@ -583,6 +581,7 @@ registerAppTool(
     const title = headingLine ? headingLine.replace(/^#+\s*/, "").trim() : run_id;
     const coverPath = path.join(xDir, "cover.png");
     const args = [
+      "-B",
       "-m",
       "publishers.typefully_client",
       "--title",

@@ -119,7 +119,7 @@ python publishers/wechat_html_renderer.py \
 ### 4. 推送 X 长文到 Typefully 草稿箱（只存草稿）
 
 ```bash
-python publishers/typefully_client.py \
+.venv/bin/python -B -m publishers.typefully_client \
   --title "文章标题" \
   --article path/to/article.md \
   --cover path/to/cover.png \

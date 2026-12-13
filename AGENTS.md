@@ -66,7 +66,7 @@
    - （可选）生成 16:9 封面 `cover.png`。
    - 若用户确认推送 Typefully，执行：
      ```bash
-     python publishers/typefully_client.py \
+     .venv/bin/python -B -m publishers.typefully_client \
        --title "<文章标题>" \
        --article "<x_dir>/article.md" \
        --out "<x_dir>/typefully_draft.json"

@@ -3,8 +3,8 @@
 import asyncio
 import json
 import os
-import re
 import shutil
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -20,49 +20,29 @@ PYTHON_BIN = (
 )
 
 
-def _strip_quotes(val: str) -> str:
-    s = (val or "").strip()
-    if len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
-        return s[1:-1].strip()
-    return s
-
-
-def _read_dotenv_key(env_path: Path, key: str) -> str:
-    if not env_path.is_file():
-        return ""
+def _resolve_output_root(config_path=None, env_path=None) -> Path:
     try:
-        for line in env_path.read_text(encoding="utf-8", errors="replace").splitlines():
-            trimmed = line.strip()
-            if not trimmed or trimmed.startswith("#") or "=" not in trimmed:
-                continue
-            k, v = trimmed.split("=", 1)
-            if k.strip() == key:
-                return _strip_quotes(v)
-    except OSError:
-        return ""
-    return ""
+        if str(FACTORY_ROOT) not in sys.path:
+            sys.path.insert(0, str(FACTORY_ROOT))
+        from collectors.common import resolve_output_root as _common_resolve
 
+        return _common_resolve(config_path=config_path, env_path=env_path)
+    except Exception:
+        pass
 
-def _read_yaml_output_root(cfg_path: Path) -> str:
-    if not cfg_path.is_file():
-        return ""
+    cmd = [PYTHON_BIN, "-B", "-m", "collectors.common", "--print-output-root"]
+    if config_path is not None:
+        cmd.extend(["--config", str(config_path)])
+    if env_path is not None:
+        cmd.extend(["--env-file", str(env_path)])
     try:
-        raw = cfg_path.read_text(encoding="utf-8", errors="replace")
-        m = re.search(r"^\s*content_output_root\s*:\s*(.+?)\s*$", raw, re.MULTILINE)
-        if not m:
-            return ""
-        return _strip_quotes(re.sub(r"\s+#.*$", "", m.group(1)))
-    except OSError:
-        return ""
+        out = subprocess.check_output(cmd, cwd=str(FACTORY_ROOT), text=True, timeout=10).strip()
+        if out:
+            return Path(out)
+    except Exception:
+        pass
 
-
-def _resolve_output_root() -> Path:
-    raw = (
-        (os.environ.get("CONTENT_OUTPUT_ROOT") or "").strip()
-        or _read_dotenv_key(FACTORY_ROOT / ".env", "CONTENT_OUTPUT_ROOT")
-        or _read_yaml_output_root(FACTORY_ROOT / "config" / "pipeline_config.yaml")
-        or DEFAULT_OUTPUT_ROOT
-    )
+    raw = (os.environ.get("CONTENT_OUTPUT_ROOT") or "").strip() or DEFAULT_OUTPUT_ROOT
     return Path(os.path.expanduser(raw))
 
 

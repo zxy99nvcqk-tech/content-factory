@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "pipeline_config.yaml"
@@ -30,28 +30,38 @@ def load_config(path: Path | None = None) -> dict[str, Any]:
         return yaml.safe_load(fh) or {}
 
 
-def resolve_output_root(config: dict[str, Any] | None = None) -> Path:
+def resolve_output_root(
+    config: dict[str, Any] | None = None,
+    config_path: Path | None = None,
+    env_path: Path | None = None,
+) -> Path:
     """Resolve output root with unified precedence:
     process env CONTENT_OUTPUT_ROOT > .env CONTENT_OUTPUT_ROOT > pipeline_config.yaml > default fallback.
-    Expands leading '~' on all platforms.
+    Uses standard python-dotenv and PyYAML parsers, and expands leading '~'.
     """
-    load_project_env()
-    cfg = config or load_config()
-    paths_cfg = cfg.get("paths", {})
-    raw_root = (
-        (os.environ.get("CONTENT_OUTPUT_ROOT") or "").strip()
-        or str(paths_cfg.get("content_output_root") or "").strip()
-        or DEFAULT_OUTPUT_ROOT
-    )
+    env_val = (os.environ.get("CONTENT_OUTPUT_ROOT") or "").strip()
+    if env_val:
+        return Path(os.path.expanduser(env_val))
+
+    dotenv_file = env_path if env_path is not None else (PROJECT_ROOT / ".env")
+    if dotenv_file.is_file():
+        dotenv_val = str(dotenv_values(dotenv_file).get("CONTENT_OUTPUT_ROOT") or "").strip()
+        if dotenv_val:
+            return Path(os.path.expanduser(dotenv_val))
+
+    cfg = config if config is not None else load_config(config_path)
+    paths_cfg = cfg.get("paths") or {}
+    cfg_val = str(paths_cfg.get("content_output_root") or "").strip()
+    raw_root = cfg_val or DEFAULT_OUTPUT_ROOT
     return Path(os.path.expanduser(raw_root))
 
 
 def get_output_dir(category_key: str, run_id: str | None = None, config: dict[str, Any] | None = None) -> Path:
     """Resolve output folder under CONTENT_OUTPUT_ROOT (or default output root)."""
     cfg = config or load_config()
-    paths_cfg = cfg.get("paths", {})
+    paths_cfg = cfg.get("paths") or {}
     root = resolve_output_root(cfg)
-    raw_sub = str(paths_cfg.get("subdirs", {}).get(category_key, category_key))
+    raw_sub = str((paths_cfg.get("subdirs") or {}).get(category_key, category_key))
     sub = raw_sub.replace("\\", "/")
     base = root / sub
     return (base / run_id) if run_id else base
@@ -284,3 +294,19 @@ def parse_queries_arg(idea: str, queries_json: str | None = None) -> dict[str, l
         "workflow": [f"{clean} workflow" if detect_language(clean) == "en" else f"{clean} 玩法"],
         "pain_diff": [f"{clean} review" if detect_language(clean) == "en" else f"{clean} 对比"],
     }
+
+
+def _cli() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Content Factory shared path/config utilities")
+    parser.add_argument("--print-output-root", action="store_true", help="Print resolved output root path and exit")
+    parser.add_argument("--config", type=Path, default=None, help="Optional path to pipeline_config.yaml")
+    parser.add_argument("--env-file", type=Path, default=None, help="Optional path to .env file")
+    ns = parser.parse_args()
+    if ns.print_output_root:
+        print(resolve_output_root(config_path=ns.config, env_path=ns.env_file))
+
+
+if __name__ == "__main__":
+    _cli()
