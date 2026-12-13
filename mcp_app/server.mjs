@@ -19,11 +19,22 @@ const FACTORY_ROOT = path.resolve(__dirname, "..");
 const DEFAULT_HTML_PATH = path.join(__dirname, "dist", "app.html");
 const APP_URI = "ui://content-factory/app.html";
 
-const PYTHON_BIN = fs.existsSync(
-  "C:\\Users\\Mr Zhang\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe"
-)
-  ? "C:\\Users\\Mr Zhang\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe"
-  : "python";
+const DEFAULT_OUTPUT_ROOT = "/Users/qingfeng/Projects/cloud-ok/_内容生产";
+
+function resolvePythonBin() {
+  if (process.env.PYTHON_BIN) return process.env.PYTHON_BIN;
+  const candidates = [
+    path.join(FACTORY_ROOT, ".venv", "bin", "python"),
+    path.join(FACTORY_ROOT, ".venv", "bin", "python3"),
+    path.join(FACTORY_ROOT, ".venv", "Scripts", "python.exe"),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return process.platform === "win32" ? "python" : "python3";
+}
+
+const PYTHON_BIN = resolvePythonBin();
 
 function loadDotEnv() {
   const envMap = {};
@@ -51,7 +62,7 @@ function getOutputDirs() {
   const root =
     process.env.CONTENT_OUTPUT_ROOT ||
     envMap.CONTENT_OUTPUT_ROOT ||
-    "F:\\_内容生产";
+    DEFAULT_OUTPUT_ROOT;
   return {
     root,
     briefs: path.join(root, "00_情报与选题库"),
@@ -422,7 +433,7 @@ registerAppTool(
   "app_list_runs",
   {
     title: "List Production Runs",
-    description: "List all production run folders under F:\\_内容生产.",
+    description: "List all production run folders under CONTENT_OUTPUT_ROOT.",
     inputSchema: {},
     _meta: {
       ui: {

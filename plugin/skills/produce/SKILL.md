@@ -5,7 +5,7 @@ description: 纯本地全链路与任意环节插入式内容生产系统（支�
 
 # `/produce` · 全链路与任意环节插入式内容生产
 
-本 Skill 配合插件内置的 **「内容工厂」MCP App 面板**（工具 `open_content_studio`）以及 `F:\_产品制作\content-factory\` 编排工程工作。支持 **三大入口**：看面板、0→1 全链路、任意环节插入式接入（Drop-In Entry）。
+本 Skill 配合插件内置的 **「内容工厂」MCP App 面板**（工具 `open_content_studio`）以及 `content-factory` 编排工程（默认位于 `/Users/qingfeng/Projects/cloud-ok/_产品制作/content-factory`）工作。支持 **三大入口**：看面板、0→1 全链路、任意环节插入式接入（Drop-In Entry）。
 
 ---
 
@@ -22,10 +22,10 @@ description: 纯本地全链路与任意环节插入式内容生产系统（支�
 ### 第一阶段：6 路情报采集与母素材提炼（Workflow 1）
 
 1. 调用 `run_workflow` 执行：
-   - `ScriptPath`: `F:\_产品制作\content-factory\workflows\wf1_collect_and_brief.py`
-   - `Cwd`: `F:\_产品制作\content-factory`
+   - `ScriptPath`: `workflows/wf1_collect_and_brief.py`
+   - `Cwd`: `/Users/qingfeng/Projects/cloud-ok/_产品制作/content-factory`
    - `Args`: `{"idea": "<用户输入的 idea>"}`
-2. Workflow 1 完成后，读取生成的 `F:\_内容生产\00_情报与选题库\<run_id>\02_brief.md`，向用户展示 **3 句精华总结**与点击链接，同时**不要让用户手动打字**，而是直接调用 **`ask_question`** 弹出结构化交互点选卡片，请用户一次性确认 3 个问题：
+2. Workflow 1 完成后，读取生成的 `/Users/qingfeng/Projects/cloud-ok/_内容生产/00_情报与选题库/<run_id>/02_brief.md`（若配置了 `CONTENT_OUTPUT_ROOT` 则以其为准），向用户展示 **3 句精华总结**与点击链接，同时**不要让用户手动打字**，而是直接调用 **`ask_question`** 弹出结构化交互点选卡片，请用户一次性确认 3 个问题：
    - **问题 1（单选）：本次切入角度选哪个？**
      - 将 `02_brief.md` 提炼的 3 个推荐角度列为选项（最推荐的放第一位并带 `(Recommended)` 前缀）。
    - **问题 2（单选）：小红书这次做哪种形态？**
@@ -38,8 +38,8 @@ description: 纯本地全链路与任意环节插入式内容生产系统（支�
 ### 第二阶段：热同步与三线并发生产（Workflow 2）
 
 收到用户点选结果后，立即调用 `run_workflow` 执行：
-- `ScriptPath`: `F:\_产品制作\content-factory\workflows\wf2_produce_and_push.py`
-- `Cwd`: `F:\_产品制作\content-factory`
+- `ScriptPath`: `workflows/wf2_produce_and_push.py`
+- `Cwd`: `/Users/qingfeng/Projects/cloud-ok/_产品制作/content-factory`
 - `Args`:
   ```json
   {
@@ -52,7 +52,7 @@ description: 纯本地全链路与任意环节插入式内容生产系统（支�
 
 Workflow 2 完成后：
 1. 调用 **`open_content_studio(run_id="<run_id>")`** 在右侧辅屏自动打开/刷新「内容工厂」控制面板，方便用户直接预览文稿、封面图、一键复制小晚同款公众号富文本或核验 Typefully 草稿回执；
-2. 同时附上 `F:\_内容生产\04_总览验收台\<run_id>_review.html` 与各分类产出目录链接。
+2. 同时附上 `/Users/qingfeng/Projects/cloud-ok/_内容生产/04_总览验收台/<run_id>_review.html`（或 `$CONTENT_OUTPUT_ROOT/04_总览验收台/<run_id>_review.html`）与各分类产出目录链接。
 
 ---
 
@@ -81,7 +81,7 @@ Workflow 2 完成后：
 1. **初始化或附着标准批次**：
    运行命令行获取标准化 `run_id`、落盘路径并写入 `run_meta.json`（若用户指定继续完善某个已有批次，则传 `--run-id <已有run_id>` 附着复用）：
    ```bash
-   python F:\_产品制作\content-factory\scripts\init_dropin_run.py \
+   python3 scripts/init_dropin_run.py \
      --stage <stage> \
      [--run-id "<已有run_id>"] \
      [--slug "<英文短标识>"] \
@@ -103,7 +103,7 @@ Workflow 2 完成后：
 
 3. **刷新总览验收台**：
    ```bash
-   python F:\_产品制作\content-factory\publishers\review_dashboard.py --run-id "<run_id>"
+   python3 publishers/review_dashboard.py --run-id "<run_id>"
    ```
 
 4. **联动侧边面板并直接交付成品**：

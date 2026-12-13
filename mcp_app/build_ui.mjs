@@ -83,7 +83,7 @@ const html = `<!DOCTYPE html>
 
   <div class="main-layout">
     <aside class="sidebar">
-      <h3 class="sidebar-title">生产批次 (F:\_内容生产)</h3>
+      <h3 class="sidebar-title">生产批次 (_内容生产)</h3>
       <div id="runs-list"></div>
     </aside>
 

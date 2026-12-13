@@ -2,15 +2,21 @@
 
 import asyncio
 import json
+import os
 import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
 
-PYTHON_BIN = shutil.which("python") or shutil.which("python3") or sys.executable
-
-FACTORY_ROOT = Path(r"F:\_产品制作\content-factory")
-OUTPUT_BRIEF_ROOT = Path(r"F:\_内容生产\00_情报与选题库")
+FACTORY_ROOT = Path(__file__).resolve().parents[1]
+_VENV_PYTHON = FACTORY_ROOT / ".venv" / "bin" / "python"
+PYTHON_BIN = (
+    str(_VENV_PYTHON)
+    if _VENV_PYTHON.exists()
+    else (shutil.which("python3") or shutil.which("python") or sys.executable)
+)
+OUTPUT_ROOT = Path(os.environ.get("CONTENT_OUTPUT_ROOT") or "/Users/qingfeng/Projects/cloud-ok/_内容生产")
+OUTPUT_BRIEF_ROOT = OUTPUT_ROOT / "00_情报与选题库"
 
 idea = str(args.get("idea") or "").strip()
 if not idea:

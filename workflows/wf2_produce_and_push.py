@@ -2,16 +2,21 @@
 
 import asyncio
 import json
+import os
 import re
 import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-PYTHON_BIN = shutil.which("python") or shutil.which("python3") or sys.executable
-
-FACTORY_ROOT = Path(r"F:\_产品制作\content-factory")
-OUTPUT_ROOT = Path(r"F:\_内容生产")
+FACTORY_ROOT = Path(__file__).resolve().parents[1]
+_VENV_PYTHON = FACTORY_ROOT / ".venv" / "bin" / "python"
+PYTHON_BIN = (
+    str(_VENV_PYTHON)
+    if _VENV_PYTHON.exists()
+    else (shutil.which("python3") or shutil.which("python") or sys.executable)
+)
+OUTPUT_ROOT = Path(os.environ.get("CONTENT_OUTPUT_ROOT") or "/Users/qingfeng/Projects/cloud-ok/_内容生产")
 
 LINE_ALIASES = {
     "x": "x",
@@ -179,6 +184,23 @@ async def run_x_line():
         "format_only": "本次为润色与去 AI 味排版模式：在不改变用户核心原意与结构的前提下优化节奏并保存至 article.md。",
         "layout_only": "本次为润色与去 AI 味排版模式：在不改变用户核心原意与结构的前提下优化节奏并保存至 article.md。",
     }.get(task_mode, "完整执行 X 长文撰写、16:9 封面生成与可选 Typefully 草稿推送。")
+    article_path = x_dir / "article.md"
+    cover_path = x_dir / "cover.png"
+    draft_path = x_dir / "typefully_draft.json"
+    typefully_script = FACTORY_ROOT / "publishers" / "typefully_client.py"
+    cover_step = (
+        "本次为 push_only 模式，跳过封面生成。"
+        if task_mode == "push_only"
+        else f"读取 `{punk_skill}`（若有），调用生图能力生成 16:9 横版封面保存到 `{cover_path}`（若生图失败则跳过封面仅记录原因）。"
+    )
+    if push_typefully and task_mode != "cover_only":
+        push_step = (
+            f'调用 `{typefully_script}`（默认 `--mode article`，参数：`--title "<文章标题>" '
+            f'--article "{article_path}" --out "{draft_path}"`，若有封面加上 `--cover "{cover_path}"`）'
+            "将文章推入 Typefully 原生 `x_article` 未发布草稿箱（严禁自动发布）。"
+        )
+    else:
+        push_step = "本次配置不推送 Typefully，仅保存本地产物。"
     try:
         res = await agent(
             prompt=f"""你是 X（推特）长文主笔与视觉制片人。
@@ -186,9 +208,9 @@ async def run_x_line():
 2. 选定切入角度：{angle}
 3. {mode_guidance}{extra_rule_block}
 4. 若目录 `{x_agent_dir}` 存在，请先读取其中的 `SKILL.md`、`rules/` 与 `corpus/` 最新对标文章，严格按其网感、去 AI 味、断言节奏规则处理；若该目录尚未同步成功，则用专业一线构建者口吻撰写高密度长文（带实操证据与原链接）。
-5. **排版格式强制使用 X Article（长文章）格式，严禁拆成推文串（Thread）格式**：首行用 `# <文章主标题>`，正文仅使用二级章节 `## `（不使用 `###` 三级标题，可用独立 `**小节标题**` 代替）、`>` 金句引用块、结构化列表与文内相对路径配图 `![图注](images/...)`，将 X 长文终稿保存到 `{x_dir / 'article.md'}`（若 `task_mode=='cover_only'` 且文件已存在则保留）。
-6. {"本次为 push_only 模式，跳过封面生成。" if task_mode == "push_only" else f"读取 `{punk_skill}`（若有），调用生图能力生成 16:9 横版封面保存到 `{x_dir / 'cover.png'}`（若生图失败则跳过封面仅记录原因）。"}
-7. {"调用 `" + str(FACTORY_ROOT / "publishers" / "typefully_client.py") + "`（默认 `--mode article`，参数：`--title \"<文章标题>\" --article \"" + str(x_dir / 'article.md') + "\" --out \"" + str(x_dir / 'typefully_draft.json') + "\"`，若有封面加上 `--cover \"" + str(x_dir / 'cover.png') + "\"`）将文章推入 Typefully 原生 `x_article` 未发布草稿箱（严禁自动发布）。" if (push_typefully and task_mode != "cover_only") else "本次配置不推送 Typefully，仅保存本地产物。"}
+5. **排版格式强制使用 X Article（长文章）格式，严禁拆成推文串（Thread）格式**：首行用 `# <文章主标题>`，正文仅使用二级章节 `## `（不使用 `###` 三级标题，可用独立 `**小节标题**` 代替）、`>` 金句引用块、结构化列表与文内相对路径配图 `![图注](images/...)`，将 X 长文终稿保存到 `{article_path}`（若 `task_mode=='cover_only'` 且文件已存在则保留）。
+6. {cover_step}
+7. {push_step}
 返回生成文件路径与草稿状态总结。""",
             schema={"type": "string"},
             role="X Line Producer",
@@ -204,11 +226,14 @@ async def run_xhs_line():
     xhs_dir = OUTPUT_ROOT / "02_小红书" / ("图文辅线" if is_img else "视频主线") / run_id
     xhs_dir.mkdir(parents=True, exist_ok=True)
     punk_skill = FACTORY_ROOT / "vendor" / "Punk-Posters" / "skills" / "punk-cover" / "SKILL.md"
+    xhs_skill_dir = Path.home() / ".gemini" / "config" / "skills" / "xiaohongshu-promo-studio"
+    xhs_skill_md = xhs_skill_dir / "SKILL.md"
+    xhs_compliance_md = xhs_skill_dir / "references" / "copywriting_compliance.md"
     try:
         if task_mode == "cover_only":
             res = await agent(
                 prompt=f"""你是小红书视觉封面制作人。
-1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `C:\\Users\\Mr Zhang\\.gemini\\config\\skills\\xiaohongshu-promo-studio\\references\\copywriting_compliance.md` 的封面防同质化与无二维码规范。{extra_rule_block}
+1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `{xhs_compliance_md}` 的封面防同质化与无二维码规范。{extra_rule_block}
 2. 参考 `{punk_skill}`，调用生图能力生成小红书 3:4 竖版封面保存到 `{xhs_dir / ('cover_3x4.png' if is_img else 'cover_xhs_3x4.png')}`{"（如需视频号同步，可额外生成 `cover_sph_6x7.png`）" if not is_img else ""}。
 返回产出文件路径列表。""",
                 schema={"type": "string"},
@@ -219,7 +244,7 @@ async def run_xhs_line():
             target_file = xhs_dir / ("post.md" if is_img else "copywriting.md")
             res = await agent(
                 prompt=f"""你是小红书 AI 实操文案排版与合规编辑。
-1. 先读取 `C:\\Users\\Mr Zhang\\.gemini\\config\\skills\\xiaohongshu-promo-studio\\references\\copywriting_compliance.md`，严格遵守「AI 领域实操博主」主定位与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
+1. 先读取 `{xhs_compliance_md}`，严格遵守「AI 领域实操博主」主定位与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
 2. 读取输入素材：{brief_path}（切入角度：{angle}）。{extra_rule_block}
 3. 在尽量保留用户原有核心信息与事实的前提下，完成小红书风格分段呼吸感排版、违禁词替换、爆款钩子标题备选（2-3 个）、正文与合规 `#` 标签配比，写入 `{target_file}`。
 返回产出文件路径及修改/合规检查要点。""",
@@ -230,7 +255,7 @@ async def run_xhs_line():
         elif not is_img:
             res = await agent(
                 prompt=f"""你是小红书 AI 实操视频主线策划。
-1. 先读取 `C:\\Users\\Mr Zhang\\.gemini\\config\\skills\\xiaohongshu-promo-studio\\SKILL.md` 及 `references/copywriting_compliance.md`，严格遵守「AI 领域实操与工具教程博主」主定位与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
+1. 先读取 `{xhs_skill_md}` 及 `{xhs_compliance_md}`，严格遵守「AI 领域实操与工具教程博主」主定位与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
 2. 读取母素材包：{brief_path}（聚焦角度：{angle}）。{extra_rule_block}
 3. 为本次选题输出完整视频筹备包至 `{xhs_dir}`：
    - `oral_script.md`：真人唠嗑口播逐字稿 + 对应分段时长估算；
@@ -245,7 +270,7 @@ async def run_xhs_line():
         else:
             res = await agent(
                 prompt=f"""你是小红书 AI 图文主理人。
-1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `C:\\Users\\Mr Zhang\\.gemini\\config\\skills\\xiaohongshu-promo-studio\\references\\copywriting_compliance.md` 的 2026 合规要求。{extra_rule_block}
+1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `{xhs_compliance_md}` 的 2026 合规要求。{extra_rule_block}
 2. 编写小红书高收藏干货图文脚本（标题备选、正文、标签）保存到 `{xhs_dir / 'post.md'}`。
 3. 参考 `{punk_skill}`，调用生图能力生成 3:4 竖版封面 `cover_3x4.png` 及核心信息卡片组图 `card_01.png`、`card_02.png` 落入 `{xhs_dir}`。
 返回产出文件列表。""",

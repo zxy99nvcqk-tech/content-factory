@@ -14,14 +14,19 @@ def _find_monid_cmd() -> list[str]:
     exe = shutil.which("monid")
     if exe:
         return [exe]
-    appdata = os.environ.get("APPDATA", "")
-    candidate = os.path.join(appdata, "npm", "monid.cmd")
-    if os.path.exists(candidate):
-        return [candidate]
-    npx = shutil.which("npx")
-    if npx:
-        return [npx, "monid"]
-    raise RuntimeError("Monid CLI not found on PATH. Run `npm install -g @monid-ai/cli`.")
+    candidates = [
+        os.path.join(os.environ.get("APPDATA", ""), "npm", "monid.cmd"),
+        "/opt/homebrew/bin/monid",
+        "/usr/local/bin/monid",
+        os.path.expanduser("~/.npm-global/bin/monid"),
+    ]
+    for candidate in candidates:
+        if candidate and os.path.isfile(candidate):
+            return [candidate]
+    raise RuntimeError(
+        "未检测到 monid CLI（Monid 采集工具未安装或不在 PATH 中）。"
+        "如需采集 X / 小红书 / Reddit / 微信公众号，请先手动执行：`npm install -g @monid-ai/cli`。"
+    )
 
 
 def run_monid_endpoint(
@@ -34,7 +39,10 @@ def run_monid_endpoint(
     retries: int = 1,
 ) -> dict[str, Any]:
     """Execute a Monid endpoint synchronously (`--wait --json`) and return structured status."""
-    base_cmd = _find_monid_cmd()
+    try:
+        base_cmd = _find_monid_cmd()
+    except RuntimeError as exc:
+        return {"ok": False, "provider": provider, "endpoint": endpoint, "data": None, "error": str(exc)}
     cmd = [*base_cmd, "run", "-p", provider, "-e", endpoint, "--wait", "--json"]
     if body is not None:
         cmd.extend(["-i", json.dumps(body, ensure_ascii=False)])

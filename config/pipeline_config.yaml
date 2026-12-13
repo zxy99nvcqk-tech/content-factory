@@ -1,10 +1,10 @@
 paths:
-  content_output_root: 'F:\_内容生产'
+  content_output_root: '/Users/qingfeng/Projects/cloud-ok/_内容生产'
   subdirs:
     briefs: '00_情报与选题库'
     x_articles: '01_X推特长文'
-    xhs_video: '02_小红书\视频主线'
-    xhs_image: '02_小红书\图文辅线'
+    xhs_video: '02_小红书/视频主线'
+    xhs_image: '02_小红书/图文辅线'
     wechat: '03_微信公众号'
     review: '04_总览验收台'
 

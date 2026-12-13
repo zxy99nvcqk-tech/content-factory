@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "pipeline_config.yaml"
+DEFAULT_OUTPUT_ROOT = "/Users/qingfeng/Projects/cloud-ok/_内容生产"
 
 
 def load_project_env() -> None:
@@ -30,12 +31,13 @@ def load_config(path: Path | None = None) -> dict[str, Any]:
 
 
 def get_output_dir(category_key: str, run_id: str | None = None, config: dict[str, Any] | None = None) -> Path:
-    """Resolve output folder under F:\\_内容生产 (or CONTENT_OUTPUT_ROOT)."""
+    """Resolve output folder under CONTENT_OUTPUT_ROOT (or default output root)."""
     load_project_env()
     cfg = config or load_config()
     paths_cfg = cfg.get("paths", {})
-    root = Path(os.environ.get("CONTENT_OUTPUT_ROOT") or paths_cfg.get("content_output_root") or r"F:\_内容生产")
-    sub = paths_cfg.get("subdirs", {}).get(category_key, category_key)
+    root = Path(os.environ.get("CONTENT_OUTPUT_ROOT") or paths_cfg.get("content_output_root") or DEFAULT_OUTPUT_ROOT)
+    raw_sub = str(paths_cfg.get("subdirs", {}).get(category_key, category_key))
+    sub = raw_sub.replace("\\", "/")
     base = root / sub
     return (base / run_id) if run_id else base
 
