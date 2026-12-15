@@ -1,6 +1,6 @@
-# AGENTS.md · 跨智能体调用协议
+# AGENTS.md · 生产力系统 V2（Content Factory V2）跨智能体调用协议
 
-本文档面向任意接入本仓库的 AI 智能体（Claude Code、Codex、Cursor、Antigravity、OpenClaw 等）。当你接到用户指令“使用 content-factory 跑内容生产 / 采集情报 / 渲染公众号 / 推送 X 草稿”时，请严格按以下协议执行。
+本文档面向任意接入本仓库的 AI 智能体（Claude Code、Codex、Cursor、Antigravity、OpenClaw 等）。当你接到用户指令“使用 生产力系统 V2 / content-factory 跑内容生产 / 采集情报 / 渲染公众号 / 推送 X 草稿”时，请严格按以下协议执行（若用户明确指定 `/produce-v1` 回退模式，则跳过本地模型，全程使用宿主推理与生图）。
 
 ---
 
@@ -14,6 +14,7 @@
    - 推送 X 草稿：需要 `TYPEFULLY_API_KEY` 与 `TYPEFULLY_SOCIAL_SET_ID`
    - 热同步私有对标库：需要 `GITHUB_X_WRITING_PAT`
    - 自定义产出目录：设置 `CONTENT_OUTPUT_ROOT`（默认读取 `config/pipeline_config.yaml` 中的 `paths.content_output_root`）
+   - 本地大模型与生图（V2 默认开启）：`LOCAL_LLM_*`（`127.0.0.1:8000/v1`，`tenet` / `qwen4-35b` / `qwen3.8-flash-next`）与 `LOCAL_IMAGE_*`（`127.0.0.1:8189/v1`，`z-image-turbo` 默认 + `qwen-image-2.1-uncensored` 备选）。可通过 `.venv/bin/python -B -m local_models.health` 探活；离线时自动回退宿主模型。
 
 ---
 
@@ -136,6 +137,8 @@ python scripts/init_dropin_run.py \
 - `task_mode`：`full`（默认）| `format_only` | `layout_only` | `cover_only` | `push_only`。
 - `custom_instruction`：透传给各选中产线的补充约束（如“正文已定稿不要改字”）。
 - `skip_sync`：默认当未选 `x` 线时自动跳过 `x-writing-agent` 热同步。
+- `use_local_llm` / `use_local_image`：默认 `true`（V2 优先使用本地 MLX 文案模型与 MFLUX 生图模型；传入 `false` 可切换 V1 纯宿主回退模式）。
+- `image_quality`：`default`（默认 `z-image-turbo`）或 `high`（直接使用 `qwen-image-2.1-uncensored`）；无论默认还是高质量出图，均须用 `read_file` 查看图片验收，不满意再切 `--quality high` 重绘。
 
 ### 2.3 收尾验收与联动
 

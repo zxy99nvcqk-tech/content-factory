@@ -1,6 +1,6 @@
-# Content Factory · 纯本地全链路内容生产系统
+# 生产力系统 V2（Content Factory V2）· 本地大模型 + 本地生图全链路内容生产系统
 
-一套面向 AI 智能体与创作者的纯本地全链路内容生产工程：支持 **0→1 全链路**（6 路渐进式全网情报采集、母素材提炼与人工把关、X 推特长文 / 小红书 / 微信公众号三线并发生产）与 **任意环节插入式生产**（自带文案直接走小红书合规排版、小晚公众号排版、X 润色/存草稿、单平台封面或跳采并发），并配备 **Typefully 草稿箱安全推送** 与 **MCP App 可视化控制面板**。
+一套面向 AI 智能体与创作者的纯本地全链路内容生产工程：支持 **0→1 全链路**（6 路渐进式全网情报采集、母素材提炼与人工把关、X 推特长文 / 小红书 / 微信公众号三线并发生产）与 **任意环节插入式生产**（自带文案直接走小红书合规排版、小晚公众号排版、X 润色/存草稿、单平台封面或跳采并发），并接入 **本地 MLX 文案/分析/路由推理** 与 **本地 MFLUX 生图后端**（离线自动回退云端，同时保留 `/produce-v1` 原版回退技能），配备 **Typefully 草稿箱安全推送** 与 **MCP App 可视化控制面板**。
 
 > 如果你是其他 AI 智能体（如 Claude Code、Cursor、Codex、OpenClaw 或另一套 Antigravity 实例），请优先阅读根目录的 [`AGENTS.md`](./AGENTS.md) 获取标准化调用协议与命令行入口。
 
@@ -30,10 +30,15 @@ content-factory/
 ├── scripts/
 │   └── sync_x_writing_agent.py  # 只读热同步 X 写作对标库到 vendor/x-writing-agent
 ├── mcp_app/                     # MCP Server + 可视化前端控制面板 (open_content_studio)
+├── local_models/                # 生产力系统 V2 本地大模型与本地生图封装
+│   ├── config.py                # 读取 env / yaml 优先级解析与密钥脱敏
+│   ├── llm_client.py            # OpenAI 兼容本地文案/分析/路由客户端 (tenet/qwen4-35b/qwen3.8-flash-next)
+│   ├── image_client.py          # OpenAI Images 兼容本地生图客户端 (z-image-turbo + qwen-image-2.1-uncensored 备选)
+│   └── health.py                # 本地大模型与生图服务统一探活 CLI
 ├── config/
-│   ├── pipeline_config.yaml     # 采集时间窗、反娱乐黑名单、Monid 端点与输出目录配置
+│   ├── pipeline_config.yaml     # 采集时间窗、反娱乐黑名单、Monid 端点、本地模型预设与输出目录配置
 │   └── monid_schemas.json       # Monid 端点 Schema 参考
-├── plugin/                      # Antigravity 插件与 /produce Skill 备份模板
+├── plugin/                      # Antigravity 插件与 /produce（V2）+ /produce-v1（回退）Skill 模板
 ├── .env.example                 # 环境变量模板（真实 .env 已被 .gitignore 忽略）
 ├── requirements.txt             # Python 依赖清单
 └── AGENTS.md                    # 跨智能体调用协议与 CLI 速查手册
@@ -73,6 +78,17 @@ TYPEFULLY_API_KEY=你的_typefully_api_key
 TYPEFULLY_SOCIAL_SET_ID=你的_social_set_id
 GITHUB_X_WRITING_PAT=你的_github_pat（仅需拉取私有对标库时填写）
 CONTENT_OUTPUT_ROOT=~/Projects/cloud-ok/_内容生产
+
+# 生产力系统 V2 本地模型配置
+LOCAL_LLM_BASE_URL=http://127.0.0.1:8000/v1
+LOCAL_LLM_API_KEY=你的_local_llm_api_key
+LOCAL_LLM_MODEL=tenet
+LOCAL_LLM_ANALYSIS_MODEL=qwen4-35b
+LOCAL_LLM_ROUTING_MODEL=qwen3.8-flash-next
+LOCAL_IMAGE_BASE_URL=http://127.0.0.1:8189/v1
+LOCAL_IMAGE_API_KEY=你的_local_image_api_key
+LOCAL_IMAGE_MODEL=z-image-turbo
+LOCAL_IMAGE_FALLBACK_MODEL=qwen-image-2.1-uncensored
 ```
 
 > 跨平台/其他机器使用时，可通过 `CONTENT_OUTPUT_ROOT` 覆盖默认产出根目录（也可在 `config/pipeline_config.yaml` 中调整）。
@@ -143,6 +159,21 @@ python scripts/init_dropin_run.py \
 ```
 
 支持 `--stage`：`collect`、`brief_to_multi`、`xhs_copy`、`xhs_script`、`xhs_cover`、`wechat_layout`、`wechat_write`、`x_write`、`x_push`、`cover_any`、`review`。可通过 `--run-id` 附着已有批次继续接力下一环节。
+
+### 7. 本地模型探活、文案推理与本地生图（V2 新增）
+
+```bash
+# 统一检查本地文案 (8000) 与本地生图 (8189) 在线状态
+.venv/bin/python -B -m local_models.health
+
+# 本地文案模型调用（copywriting=tenet / analysis=qwen4-35b / routing=qwen3.8-flash-next）
+.venv/bin/python -B -m local_models.llm_client --role copywriting --prompt "把这段要点润色为去 AI 味口播稿" --json
+
+# 本地生图调用（默认 z-image-turbo，出图后用 read_file 验收；不满可用 --quality high 切 qwen-image-2.1-uncensored）
+.venv/bin/python -B -m local_models.image_client --platform wechat --prompt-file cover_prompt.txt --out cover_2.35x1.png --json
+```
+
+> 如需临时使用纯云端 V1 原版流程，可调用保留技能 **`/produce-v1`**。
 
 ---
 

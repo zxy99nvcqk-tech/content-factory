@@ -134,6 +134,11 @@ task_mode = str(args.get("task_mode") or "full").strip().lower()
 custom_instruction = str(args.get("custom_instruction") or "").strip()
 source_text = str(args.get("source_text") or "").strip()
 source_file = str(args.get("source_file") or "").strip()
+use_local_llm = bool(args.get("use_local_llm", True))
+use_local_image = bool(args.get("use_local_image", True))
+image_quality = str(args.get("image_quality") or "default").strip().lower()
+if image_quality not in ("default", "high"):
+    image_quality = "default"
 skip_sync = (
     bool(args["skip_sync"])
     if "skip_sync" in args and args["skip_sync"] is not None
@@ -224,12 +229,33 @@ else:
     else:
         log(f"[警告] 对标库热同步失败，将使用降级写作规范（请检查 .env 中的 GITHUB_X_WRITING_PAT）: {sync_info.get('error')}")
 
-phase(f"Phase 2: 并发生产 ({', '.join(selected_lines)} | task_mode={task_mode})")
+phase(f"Phase 2: 并发生产 ({', '.join(selected_lines)} | task_mode={task_mode} | local_llm={use_local_llm} | local_img={use_local_image})")
 extra_rule_block = (
     f"\n额外强制约束（task_mode={task_mode}）：{custom_instruction}\n"
     if custom_instruction
     else f"\n当前任务模式：task_mode={task_mode}。\n"
 )
+
+if use_local_llm:
+    local_llm_guidance = (
+        f"\n- **本地文案大模型优先（tenet / qwen4-35b）**：撰写或去 AI 味润色长文/口播/图文文案时，优先将完整指令与素材写入临时 prompt 文件，在 `{FACTORY_ROOT}` 下运行 "
+        f'`"{PYTHON_BIN}" -B -m local_models.llm_client --role copywriting --prompt-file "<tmp_prompt.txt>" --out "<目标文件>" --json`（深度对比分析可用 `--role analysis` 调用 `qwen4-35b`）；'
+        "若返回非 0（如本地服务离线），无缝回退由你直接完成写作。\n"
+    )
+else:
+    local_llm_guidance = "\n- **文案模型模式**：本次显式关闭本地大模型（V1 回退模式），直接由你完成写作。\n"
+
+
+def _build_local_image_step(platform: str, target_path: Path, desc: str) -> str:
+    if not use_local_image:
+        return desc
+    q_flag = " --quality high" if image_quality == "high" else ""
+    return (
+        f"{desc} 生图流程：先整理英文/中英混合生图 prompt 写入临时文件，在 `{FACTORY_ROOT}` 下运行 "
+        f'`"{PYTHON_BIN}" -B -m local_models.image_client --platform {platform}{q_flag} --prompt-file "<tmp_img_prompt.txt>" --out "{target_path}" --json` '
+        f"（默认 `z-image-turbo`，如失败或达不到要求再追加 `--quality high` 用 `qwen-image-2.1-uncensored` 重绘）；"
+        f"出图后**必须用 `read_file` 亲自查看 `{target_path}` 检验文字/构图/质感**；若本地生图彻底离线，再回退宿主生图或记录原因跳过。"
+    )
 
 
 async def run_x_line():
@@ -249,7 +275,11 @@ async def run_x_line():
     cover_step = (
         "本次为 push_only 模式，跳过封面生成。"
         if task_mode == "push_only"
-        else f"读取 `{punk_skill}`（若有），调用生图能力生成 16:9 横版封面保存到 `{cover_path}`（若生图失败则跳过封面仅记录原因）。"
+        else _build_local_image_step(
+            "x",
+            cover_path,
+            f"读取 `{punk_skill}`（若有），生成 16:9 横版封面保存到 `{cover_path}`。",
+        )
     )
     if push_typefully and task_mode != "cover_only":
         push_step = (
@@ -264,7 +294,7 @@ async def run_x_line():
             prompt=f"""你是 X（推特）长文主笔与视觉制片人。
 1. 读取母素材包：{brief_path}
 2. 选定切入角度：{angle}
-3. {mode_guidance}{extra_rule_block}
+3. {mode_guidance}{extra_rule_block}{local_llm_guidance}
 4. 若目录 `{x_agent_dir}` 存在，请先读取其中的 `SKILL.md`、`rules/` 与 `corpus/` 最新对标文章，严格按其网感、去 AI 味、断言节奏规则处理；若该目录尚未同步成功，则用专业一线构建者口吻撰写高密度长文（带实操证据与原链接）。
 5. **排版格式强制使用 X Article（长文章）格式，严禁拆成推文串（Thread）格式**：首行用 `# <文章主标题>`，正文仅使用二级章节 `## `（不使用 `###` 三级标题，可用独立 `**小节标题**` 代替）、`>` 金句引用块、结构化列表与文内相对路径配图 `![图注](images/...)`，将 X 长文终稿保存到 `{article_path}`（若 `task_mode=='cover_only'` 且文件已存在则保留）。
 6. {cover_step}
@@ -297,10 +327,14 @@ async def run_xhs_line():
         }
     try:
         if task_mode == "cover_only":
+            xhs_cover_target = xhs_dir / ("cover_3x4.png" if is_img else "cover_xhs_3x4.png")
+            xhs_cover_desc = f"参考 `{punk_skill}`，生成小红书 3:4 竖版封面保存到 `{xhs_cover_target}`" + (
+                f"（如需视频号同步，可额外用 `--platform sph` 生成 `{xhs_dir / 'cover_sph_6x7.png'}`）" if not is_img else ""
+            ) + "。"
             res = await agent(
                 prompt=f"""你是小红书视觉封面制作人。
 1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `{xhs_compliance_md}` 的封面防同质化与无二维码规范。{extra_rule_block}
-2. 参考 `{punk_skill}`，调用生图能力生成小红书 3:4 竖版封面保存到 `{xhs_dir / ('cover_3x4.png' if is_img else 'cover_xhs_3x4.png')}`{"（如需视频号同步，可额外生成 `cover_sph_6x7.png`）" if not is_img else ""}。
+2. {_build_local_image_step("xhs", xhs_cover_target, xhs_cover_desc)}
 返回产出文件路径列表。""",
                 schema={"type": "string"},
                 role="XHS Cover Producer",
@@ -311,7 +345,7 @@ async def run_xhs_line():
             res = await agent(
                 prompt=f"""你是小红书 AI 实操文案排版与合规编辑。
 1. 先读取 `{xhs_compliance_md}`，严格遵守「AI 领域实操博主」主定位与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
-2. 读取输入素材：{brief_path}（切入角度：{angle}）。{extra_rule_block}
+2. 读取输入素材：{brief_path}（切入角度：{angle}）。{extra_rule_block}{local_llm_guidance}
 3. 在尽量保留用户原有核心信息与事实的前提下，完成小红书风格分段呼吸感排版、违禁词替换、爆款钩子标题备选（2-3 个）、正文与合规 `#` 标签配比，写入 `{target_file}`。
 返回产出文件路径及修改/合规检查要点。""",
                 schema={"type": "string"},
@@ -319,26 +353,29 @@ async def run_xhs_line():
                 model="inherit",
             )
         elif not is_img:
+            xhs_vid_cover = xhs_dir / "cover_xhs_3x4.png"
+            sph_vid_cover = xhs_dir / "cover_sph_6x7.png"
             res = await agent(
                 prompt=f"""你是小红书 AI 实操视频主线策划。
 1. 先读取 `{xhs_skill_md}` 及 `{xhs_compliance_md}`，严格遵守「AI 领域实操与工具教程博主」主定位与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
-2. 读取母素材包：{brief_path}（聚焦角度：{angle}）。{extra_rule_block}
+2. 读取母素材包：{brief_path}（聚焦角度：{angle}）。{extra_rule_block}{local_llm_guidance}
 3. 为本次选题输出完整视频筹备包至 `{xhs_dir}`：
    - `oral_script.md`：真人唠嗑口播逐字稿 + 对应分段时长估算；
    - `teleprompter.html`：离线大字滚动提词器网页；
    - `copywriting.md`：小红书 + 视频号双平台合规标题、正文、章节时间轴占位与评论区引导模板；
-   - 调用生图能力生成双平台差异化封面草图（`cover_xhs_3x4.png` 与 `cover_sph_6x7.png`，参考 `{punk_skill}`）。
+   - {_build_local_image_step("xhs", xhs_vid_cover, f"参考 `{punk_skill}`，生成小红书 3:4 封面 `{xhs_vid_cover}` 与视频号 6:7 封面 `{sph_vid_cover}`（视频号请用 `--platform sph`）。")}
 返回产出文件列表与录屏/配音下一步指引。""",
                 schema={"type": "string"},
                 role="XHS Video Producer",
                 model="inherit",
             )
         else:
+            xhs_img_cover = xhs_dir / "cover_3x4.png"
             res = await agent(
                 prompt=f"""你是小红书 AI 图文主理人。
-1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `{xhs_compliance_md}` 的 2026 合规要求。{extra_rule_block}
+1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `{xhs_compliance_md}` 的 2026 合规要求。{extra_rule_block}{local_llm_guidance}
 2. 编写小红书高收藏干货图文脚本（标题备选、正文、标签）保存到 `{xhs_dir / 'post.md'}`。
-3. 参考 `{punk_skill}`，调用生图能力生成 3:4 竖版封面 `cover_3x4.png` 及核心信息卡片组图 `card_01.png`、`card_02.png` 落入 `{xhs_dir}`。
+3. {_build_local_image_step("xhs", xhs_img_cover, f"参考 `{punk_skill}`，生成 3:4 竖版封面 `{xhs_img_cover}` 及核心信息卡片组图 `{xhs_dir / 'card_01.png'}`、`{xhs_dir / 'card_02.png'}`。")}
 返回产出文件列表。""",
                 schema={"type": "string"},
                 role="XHS Image-Text Producer",
@@ -358,16 +395,18 @@ async def run_wechat_line():
     is_layout_only = task_mode in ("layout_only", "format_only")
     try:
         if task_mode == "cover_only":
+            wx_cover_path = wx_dir / "cover_2.35x1.png"
             res = await agent(
                 prompt=f"""你是微信公众号视觉封面制作人。
 1. 读取母素材包：{brief_path}（切入角度：{angle}）。{extra_rule_block}
-2. 参考 `{punk_skill}`，生成 `21:9`（近似 `2.35:1`）公众号头图保存到 `{wx_dir / 'cover_2.35x1.png'}`。
+2. {_build_local_image_step("wechat", wx_cover_path, f"参考 `{punk_skill}`，生成 `21:9`（近似 `2.35:1`）公众号头图保存到 `{wx_cover_path}`。")}
 返回生成文件路径。""",
                 schema={"type": "string"},
                 role="WeChat Cover Producer",
                 model="inherit",
             )
         else:
+            wx_cover_path = wx_dir / "cover_2.35x1.png"
             mode_block = (
                 "3. 本次为**正文已定稿、只排版（模式 B）**：严格保留输入文章原文内容与结构，不得擅自删改正文句子，仅补充章节英文小标（`## 大章标题 | EN LABEL`）和三种同字号强调标记，保存至"
                 if is_layout_only
@@ -376,11 +415,11 @@ async def run_wechat_line():
             cover_step = (
                 "5. 本次为纯排版模式，无需强制重新生图；若用户额外要求或目录暂无头图，可按需生成 `cover_2.35x1.png`。"
                 if is_layout_only
-                else f"5. 参考 `{punk_skill}`，生成 `21:9`（近似 `2.35:1`）公众号头图保存到 `{wx_dir / 'cover_2.35x1.png'}`。"
+                else f"5. {_build_local_image_step('wechat', wx_cover_path, f'参考 `{punk_skill}`，生成 `21:9`（近似 `2.35:1`）公众号头图保存到 `{wx_cover_path}`。')}"
             )
             res = await agent(
                 prompt=f"""你是微信公众号深度专栏主笔与排版编辑。
-1. 读取母素材包：{brief_path}（切入角度：{angle}）。{"" if is_layout_only else "重点深挖「中国与国外差异对比」与可落地实操框架。"}{extra_rule_block}
+1. 读取母素材包：{brief_path}（切入角度：{angle}）。{"" if is_layout_only else "重点深挖「中国与国外差异对比」与可落地实操框架。"}{extra_rule_block}{"" if is_layout_only else local_llm_guidance}
 2. 先阅读 `{xiaowan_skill}`，了解小晚同款阅读节奏、段落层级与三种同字号强调标记规则（`**黑粗主判断**`、`` `橙色概念` ``、`__橙细下划线短动作__`，`## 大章标题 | EN LABEL`）。
 {mode_block} `{wx_dir / 'article.md'}`。
 4. 运行命令 `"{PYTHON_BIN}" "{renderer}" --input "{wx_dir / 'article.md'}" --output "{wx_dir / 'wechat_paste.html'}"` 生成可直接一键复制粘贴进公众号后台的移动端排版 HTML。

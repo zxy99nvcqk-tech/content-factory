@@ -95,3 +95,44 @@ typefully:
   social_set_id: 346439
   username: 'CultivPath'
   allow_auto_publish: false
+
+local_models:
+  llm:
+    provider: 'openai_compatible'
+    base_url: 'http://127.0.0.1:8000/v1'
+    default_model: 'tenet'
+    timeout_sec: 180
+    models:
+      copywriting:
+        model: 'tenet'
+        full_name: 'Tenet-gemma-4-26B-A4B-it-Abliterated-Unslop-v2-MLX-4bit'
+        temperature: 0.7
+      analysis:
+        model: 'qwen4-35b'
+        temperature: 0.4
+      routing:
+        model: 'qwen3.8-flash-next'
+        temperature: 0.2
+    fallback_order:
+      copywriting: ['tenet', 'qwen4-35b']
+      analysis: ['qwen4-35b', 'tenet']
+      routing: ['qwen3.8-flash-next', 'tenet']
+  image:
+    provider: 'openai_images_compatible'
+    base_url: 'http://127.0.0.1:8189/v1'
+    endpoint: '/images/generations'
+    default_model: 'z-image-turbo'
+    fallback_model: 'qwen-image-2.1-uncensored'
+    auto_fallback: true
+    timeout_sec: 300
+    size_presets:
+      x: '1280x720'
+      '16:9': '1280x720'
+      xhs: '768x1024'
+      '3:4': '768x1024'
+      sph: '768x896'
+      '6:7': '768x896'
+      wechat: '1344x576'
+      '21:9': '1344x576'
+      '2.35:1': '1344x576'
+      '1:1': '1024x1024'

@@ -1,14 +1,15 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "content-factory",
-  "displayName": "内容工厂",
-  "version": "1.1.0",
-  "description": "纯本地全链路与任意环节插入式内容生产系统：支持 0→1（6 路采集/人工把关/X·小红书·公众号三线并发）及任意单环节插队接入与面板联动。",
+  "displayName": "生产力系统 V2",
+  "version": "2.0.0",
+  "description": "生产力系统 V2（本地大模型 + 本地生图全链路）：优先路由本地 MLX 文案/分析/路由模型（tenet / qwen4-35b / qwen3.8-flash-next）与本地 MFLUX 生图（z-image-turbo 默认 + qwen-image-2.1-uncensored 高质量备选），离线自动降级云端并保留 /produce-v1 原版回退技能。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "/produce AI Agent 本地工作流最新玩法",
-    "把这段小红书文案按内容工厂流程排版并做合规检查",
+    "/produce-v1 AI Agent 本地工作流最新玩法",
+    "把这段小红书文案按生产力系统 V2 流程排版并做合规检查",
     "把这篇文章按小晚风格排成公众号一键复制 HTML",
-    "打开内容工厂面板查看历史选题与成品"
+    "打开生产力系统 V2 面板查看历史选题与成品"
   ]
 }

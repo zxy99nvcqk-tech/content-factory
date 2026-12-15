@@ -212,6 +212,14 @@ function collectHealth() {
   const xDir = path.join(FACTORY_ROOT, "vendor", "x-writing-agent");
   const corpusCount = countFilesRecursive(path.join(xDir, "corpus"));
 
+  const localLlmBaseUrl = (process.env.LOCAL_LLM_BASE_URL || envMap.LOCAL_LLM_BASE_URL || "http://127.0.0.1:8000/v1").trim().replace(/\/+$/, "");
+  const localLlmKey = (process.env.LOCAL_LLM_API_KEY || envMap.LOCAL_LLM_API_KEY || "").trim();
+  const localLlmModel = (process.env.LOCAL_LLM_MODEL || envMap.LOCAL_LLM_MODEL || "tenet").trim();
+  const localImageBaseUrl = (process.env.LOCAL_IMAGE_BASE_URL || envMap.LOCAL_IMAGE_BASE_URL || "http://127.0.0.1:8189/v1").trim().replace(/\/+$/, "");
+  const localImageKey = (process.env.LOCAL_IMAGE_API_KEY || envMap.LOCAL_IMAGE_API_KEY || "").trim();
+  const localImageModel = (process.env.LOCAL_IMAGE_MODEL || envMap.LOCAL_IMAGE_MODEL || "z-image-turbo").trim();
+  const localImageFallbackModel = (process.env.LOCAL_IMAGE_FALLBACK_MODEL || envMap.LOCAL_IMAGE_FALLBACK_MODEL || "qwen-image-2.1-uncensored").trim();
+
   return {
     monid_cli: monidCli,
     monid_key: Boolean((process.env.MONID_API_KEY || envMap.MONID_API_KEY || "").trim()),
@@ -220,6 +228,49 @@ function collectHealth() {
     x_writing_synced: fs.existsSync(path.join(xDir, ".git")),
     corpus_count: corpusCount,
     output_root: dirs.root,
+    local_llm_configured: Boolean(localLlmBaseUrl),
+    local_llm_model: localLlmModel,
+    local_image_configured: Boolean(localImageBaseUrl),
+    local_image_model: localImageModel,
+    local_image_fallback_model: localImageFallbackModel,
+    _probe: {
+      localLlmBaseUrl,
+      localLlmKey,
+      localImageBaseUrl,
+      localImageKey,
+    },
+  };
+}
+
+async function probeEndpoint(baseUrl, apiKey, acceptNotFound = false) {
+  if (!baseUrl) return false;
+  try {
+    const headers = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+    const resp = await fetch(`${baseUrl}/models`, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(1500),
+    });
+    if (resp.ok) return true;
+    if (acceptNotFound && (resp.status === 404 || resp.status === 405)) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function collectHealthAsync() {
+  const base = collectHealth();
+  const probe = base._probe || {};
+  delete base._probe;
+  const [localLlmOnline, localImageOnline] = await Promise.all([
+    probeEndpoint(probe.localLlmBaseUrl, probe.localLlmKey, false),
+    probeEndpoint(probe.localImageBaseUrl, probe.localImageKey, true),
+  ]);
+  return {
+    ...base,
+    local_llm_online: localLlmOnline,
+    local_image_online: localImageOnline,
   };
 }
 
@@ -389,7 +440,7 @@ function asJsonToolResult(obj) {
 
 const server = new McpServer({
   name: "content-factory-studio",
-  version: "1.0.0",
+  version: "2.0.0",
 });
 
 registerAppResource(
@@ -428,9 +479,9 @@ registerAppTool(
   server,
   "open_content_studio",
   {
-    title: "内容工厂",
+    title: "生产力系统 V2",
     description:
-      "打开「内容工厂」可视化控制面板，查看全网情报母包、X/小红书/公众号成品、一键复制公众号排版或推送 Typefully 草稿。",
+      "打开「生产力系统 V2」可视化控制面板，查看全网情报母包、X/小红书/公众号成品、一键复制公众号排版或推送 Typefully 草稿。",
     inputSchema: {
       run_id: z.string().optional().describe("Optional run_id to focus"),
       tab: z
@@ -444,14 +495,14 @@ registerAppTool(
       },
       "com.google.antigravity/ui": {
         entrypoints: [
-          { type: "aux_pane", title: "内容工厂" },
-          { type: "global", title: "内容工厂" },
+          { type: "aux_pane", title: "生产力系统 V2" },
+          { type: "global", title: "生产力系统 V2" },
         ],
       },
     },
   },
   async ({ run_id, tab } = {}) => {
-    const health = collectHealth();
+    const health = await collectHealthAsync();
     const runs = collectRuns();
     const selected = (run_id || "").trim() || (runs[0] ? runs[0].run_id : "");
     const structured = {
@@ -461,9 +512,9 @@ registerAppTool(
       selected_tab: tab || "",
     };
     const summaryText =
-      `已打开内容工厂控制面板：共 ${runs.length} 个生产批次` +
+      `已打开生产力系统 V2 控制面板：共 ${runs.length} 个生产批次` +
       (selected ? `，当前聚焦 ${selected}` : "") +
-      `；对标库语料 ${health.corpus_count} 篇。`;
+      `；对标库语料 ${health.corpus_count} 篇；本地文案(${health.local_llm_model}): ${health.local_llm_online ? "在线" : "离线"}，本地生图(${health.local_image_model}): ${health.local_image_online ? "在线" : "离线"}。`;
     return {
       content: [{ type: "text", text: summaryText }],
       structuredContent: structured,
@@ -476,7 +527,7 @@ registerAppTool(
   "app_check_health",
   {
     title: "Check System Health",
-    description: "Return environment, Monid, Typefully, and benchmark sync status.",
+    description: "Return environment, Monid, Typefully, benchmark sync, and local model status.",
     inputSchema: {},
     _meta: {
       ui: {
@@ -484,7 +535,7 @@ registerAppTool(
       },
     },
   },
-  async () => asJsonToolResult(collectHealth())
+  async () => asJsonToolResult(await collectHealthAsync())
 );
 
 registerAppTool(
