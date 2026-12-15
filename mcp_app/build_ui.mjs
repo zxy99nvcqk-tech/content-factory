@@ -32,16 +32,17 @@ const html = `<!DOCTYPE html>
 <div class="app-shell">
   <header class="topbar">
     <div class="brand">
-      <span class="brand-title">内容工厂 Studio</span>
+      <span id="brand-title" class="brand-title">生产力 V2 · 内容工厂</span>
       <div id="health-pills" class="health-pills"></div>
     </div>
     <div class="toolbar-actions">
-      <button id="btn-sync">热同步对标库</button>
-      <button id="btn-refresh">刷新</button>
+      <button id="btn-toggle-engine" type="button">当前: V2 本地（切到 V1）</button>
+      <button id="btn-sync" type="button">热同步对标库</button>
+      <button id="btn-refresh" type="button">刷新</button>
     </div>
   </header>
 
-  <section id="composer-bar" class="composer-bar hidden">
+  <section id="composer-bar" class="composer-bar">
     <div class="composer-top">
       <div class="mode-switch" role="tablist" aria-label="生产模式切换">
         <button id="mode-btn-full" class="mode-btn active" type="button" data-mode="full">0→1 全链路</button>

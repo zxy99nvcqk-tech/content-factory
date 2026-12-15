@@ -479,9 +479,9 @@ registerAppTool(
   server,
   "open_content_studio",
   {
-    title: "生产力系统 V2",
+    title: "生产力 V2 · 内容工厂",
     description:
-      "打开「生产力系统 V2」可视化控制面板，查看全网情报母包、X/小红书/公众号成品、一键复制公众号排版或推送 Typefully 草稿。",
+      "打开「生产力 V2 · 内容工厂」可视化控制面板（本地 8000 文案 + 8189 生图全链路），查看全网情报母包、X/小红书/公众号成品、一键复制公众号排版或推送 Typefully 草稿。",
     inputSchema: {
       run_id: z.string().optional().describe("Optional run_id to focus"),
       tab: z
@@ -495,8 +495,8 @@ registerAppTool(
       },
       "com.google.antigravity/ui": {
         entrypoints: [
-          { type: "aux_pane", title: "生产力系统 V2" },
-          { type: "global", title: "生产力系统 V2" },
+          { type: "aux_pane", title: "生产力 V2 · 内容工厂" },
+          { type: "global", title: "生产力 V2 · 内容工厂" },
         ],
       },
     },
@@ -506,15 +506,64 @@ registerAppTool(
     const runs = collectRuns();
     const selected = (run_id || "").trim() || (runs[0] ? runs[0].run_id : "");
     const structured = {
+      engine_mode: "v2",
       health,
       runs,
       selected_run_id: selected,
       selected_tab: tab || "",
     };
     const summaryText =
-      `已打开生产力系统 V2 控制面板：共 ${runs.length} 个生产批次` +
+      `已打开「生产力 V2 · 内容工厂」控制面板：共 ${runs.length} 个生产批次` +
       (selected ? `，当前聚焦 ${selected}` : "") +
       `；对标库语料 ${health.corpus_count} 篇；本地文案(${health.local_llm_model}): ${health.local_llm_online ? "在线" : "离线"}，本地生图(${health.local_image_model}): ${health.local_image_online ? "在线" : "离线"}。`;
+    return {
+      content: [{ type: "text", text: summaryText }],
+      structuredContent: structured,
+    };
+  }
+);
+
+registerAppTool(
+  server,
+  "open_content_studio_v1",
+  {
+    title: "生产力 V1 · 内容工厂",
+    description:
+      "打开「生产力 V1 · 内容工厂」原版云端控制面板（/produce-v1 回退模式，全网情报母包、X/小红书/公众号成品、一键复制公众号排版或推送 Typefully 草稿）。",
+    inputSchema: {
+      run_id: z.string().optional().describe("Optional run_id to focus"),
+      tab: z
+        .enum(["brief", "x", "xhs", "wechat"])
+        .optional()
+        .describe("Optional tab to focus"),
+    },
+    _meta: {
+      ui: {
+        resourceUri: APP_URI,
+      },
+      "com.google.antigravity/ui": {
+        entrypoints: [
+          { type: "aux_pane", title: "生产力 V1 · 内容工厂" },
+          { type: "global", title: "生产力 V1 · 内容工厂" },
+        ],
+      },
+    },
+  },
+  async ({ run_id, tab } = {}) => {
+    const health = await collectHealthAsync();
+    const runs = collectRuns();
+    const selected = (run_id || "").trim() || (runs[0] ? runs[0].run_id : "");
+    const structured = {
+      engine_mode: "v1",
+      health,
+      runs,
+      selected_run_id: selected,
+      selected_tab: tab || "",
+    };
+    const summaryText =
+      `已打开「生产力 V1 · 内容工厂」原版云端控制面板：共 ${runs.length} 个生产批次` +
+      (selected ? `，当前聚焦 ${selected}` : "") +
+      `；对标库语料 ${health.corpus_count} 篇（V1 纯云端模式，不主动路由本地 8000/8189）。`;
     return {
       content: [{ type: "text", text: summaryText }],
       structuredContent: structured,

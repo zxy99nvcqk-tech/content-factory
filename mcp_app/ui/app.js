@@ -5,6 +5,7 @@ import {
 } from "@modelcontextprotocol/ext-apps";
 
 const state = {
+  engineMode: "v2",
   health: null,
   runs: [],
   selectedRunId: "",
@@ -56,7 +57,35 @@ function applyHostTheme(ctx) {
   if (ctx.styles && ctx.styles.variables) applyHostStyleVariables(ctx.styles.variables);
 }
 
+function renderEngineMode() {
+  const titleEl = document.getElementById("brand-title");
+  const toggleBtn = document.getElementById("btn-toggle-engine");
+  const isV1 = state.engineMode === "v1";
+  if (titleEl) {
+    titleEl.textContent = isV1 ? "生产力 V1 · 内容工厂（云端回退）" : "生产力 V2 · 内容工厂（本地增强）";
+  }
+  if (toggleBtn) {
+    toggleBtn.textContent = isV1 ? "当前: V1 云端（切到 V2）" : "当前: V2 本地（切到 V1）";
+  }
+}
+
+async function copyPromptFallback(text, okMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(okMsg);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    showToast(okMsg);
+  }
+}
+
 function renderHealth() {
+  renderEngineMode();
   const host = document.getElementById("health-pills");
   if (!host) return;
   const h = state.health;
@@ -64,14 +93,27 @@ function renderHealth() {
     host.innerHTML = '<span class="pill">检查中...</span>';
     return;
   }
-  const pills = [
+  const pills = [];
+  if (state.engineMode === "v1") {
+    pills.push({ label: "V1 纯云端模式", ok: true });
+  } else {
+    pills.push({
+      label: `8000 ${h.local_llm_model || "tenet"} ${h.local_llm_online ? "在线" : "离线"}`,
+      ok: !!h.local_llm_online,
+    });
+    pills.push({
+      label: `8189 ${h.local_image_model || "z-image-turbo"} ${h.local_image_online ? "在线" : "离线"}`,
+      ok: !!h.local_image_online,
+    });
+  }
+  pills.push(
     { label: `Monid ${h.monid_cli ? "就绪" : "缺失"}`, ok: !!h.monid_cli && !!h.monid_key },
     { label: `Typefully ${h.typefully_key ? "已连" : "未配"}`, ok: !!h.typefully_key },
     {
       label: `对标库 ${h.x_writing_synced ? `(${h.corpus_count || 0})` : "未同步"}`,
       ok: !!h.x_writing_synced,
-    },
-  ];
+    }
+  );
   host.innerHTML = pills
     .map((p) => `<span class="pill ${p.ok ? "ok" : "warn"}">${escapeHtml(p.label)}</span>`)
     .join("");
@@ -409,10 +451,16 @@ async function startWf1FromComposer() {
     showToast("请先输入主题 Idea");
     return;
   }
+  const cmdPrefix = state.engineMode === "v1" ? "/produce-v1" : "/produce";
+  const text = `${cmdPrefix} ${idea}`;
+  if (!state.canMessage) {
+    await copyPromptFallback(text, `已复制 ${cmdPrefix} 指令，可粘贴到任意对话发送`);
+    return;
+  }
   try {
     await app.sendMessage({
       role: "user",
-      content: [{ type: "text", text: `/produce ${idea}` }],
+      content: [{ type: "text", text }],
     });
     showToast("已发起 6 路采集与母素材提炼，请在对话中留意进度");
     input.value = "";
@@ -438,12 +486,17 @@ async function startDropinFromComposer() {
     showToast("请先粘贴原始文案、素材或文件路径");
     return;
   }
+  const cmdPrefix = state.engineMode === "v1" ? "/produce-v1" : "/produce";
   const attachChecked = Boolean(document.getElementById("dropin-attach")?.checked && state.selectedRunId);
   const attachPart = attachChecked ? `，附着到现有批次 ${state.selectedRunId}` : "";
   const msg =
-    `/produce [插入式生产] 环节：${stage}（${stageLabel}）${attachPart}\n\n` +
+    `${cmdPrefix} [插入式生产] 环节：${stage}（${stageLabel}）${attachPart}\n\n` +
     `请按内容工厂对应环节规范直接处理以下素材，落盘到标准目录并刷新总览验收台与内容工厂面板：\n` +
     `---\n${rawInput}`;
+  if (!state.canMessage) {
+    await copyPromptFallback(msg, `已复制 ${cmdPrefix} 插入式指令，可粘贴到对话发送`);
+    return;
+  }
   try {
     await app.sendMessage({
       role: "user",
@@ -470,15 +523,16 @@ async function startWf2FromPanel() {
   const xhsMode = document.getElementById("wf2-xhs-mode")?.value || "video";
   const pushTf = document.getElementById("wf2-push-tf")?.value !== "false";
   const linesText = selectedLines.length === 3 ? "三线并发" : `指定产线 lines=${selectedLines.join(",")}`;
+  const modeFlags = state.engineMode === "v1" ? "，use_local_llm=false，use_local_image=false" : "";
+  const msg = `确认基于批次 ${state.selectedRunId} 执行第二阶段${linesText}生产（lines=${selectedLines.join(",")}）：切入角度「${angle}」，小红书模式=${xhsMode}，推送Typefully草稿=${pushTf}${modeFlags}。请运行 wf2_produce_and_push.py 并在完成后刷新内容工厂面板。`;
+  if (!state.canMessage) {
+    await copyPromptFallback(msg, "已复制第二阶段执行指令，可粘贴到对话发送");
+    return;
+  }
   try {
     await app.sendMessage({
       role: "user",
-      content: [
-        {
-          type: "text",
-          text: `确认基于批次 ${state.selectedRunId} 执行第二阶段${linesText}生产（lines=${selectedLines.join(",")}）：切入角度「${angle}」，小红书模式=${xhsMode}，推送Typefully草稿=${pushTf}。请运行 wf2_produce_and_push.py 并在完成后刷新内容工厂面板。`,
-        },
-      ],
+      content: [{ type: "text", text: msg }],
     });
     showToast(`已触发${linesText}生产`);
   } catch (err) {
@@ -487,6 +541,11 @@ async function startWf2FromPanel() {
 }
 
 function wireEvents() {
+  document.getElementById("btn-toggle-engine")?.addEventListener("click", () => {
+    state.engineMode = state.engineMode === "v1" ? "v2" : "v1";
+    renderHealth();
+    showToast(`已切换为 ${state.engineMode === "v1" ? "V1 纯云端模式" : "V2 本地模型模式"}`);
+  });
   document.getElementById("btn-refresh")?.addEventListener("click", () => refreshAll(state.selectedRunId));
   document.getElementById("btn-sync")?.addEventListener("click", syncBenchmark);
   document.getElementById("mode-btn-full")?.addEventListener("click", () => setComposerMode("full"));
@@ -512,6 +571,7 @@ app.ontoolinput = () => {};
 app.ontoolresult = (result) => {
   const payload = unwrapToolJson(result);
   if (!payload) return;
+  if (payload.engine_mode) state.engineMode = payload.engine_mode;
   if (payload.health) state.health = payload.health;
   if (Array.isArray(payload.runs)) state.runs = payload.runs;
   if (payload.selected_run_id) state.selectedRunId = payload.selected_run_id;
@@ -537,8 +597,9 @@ async function boot() {
   applyHostTheme(app.getHostContext());
   const caps = app.getHostCapabilities() || {};
   state.canMessage = !!caps.message;
-  document.getElementById("composer-bar")?.classList.toggle("hidden", !state.canMessage);
+  document.getElementById("composer-bar")?.classList.remove("hidden");
   document.getElementById("global-notice")?.classList.toggle("hidden", state.canMessage);
+  renderEngineMode();
   await refreshAll(state.selectedRunId);
 }
 
