@@ -1,7 +1,7 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "content-factory",
-  "displayName": "生产力系统 V2",
+  "displayName": "内工·全平台V2/V1",
   "version": "2.0.0",
   "description": "生产力系统 V2（本地大模型 + 本地生图全链路）：优先路由本地 MLX 文案/分析/路由模型（tenet / qwen4-35b / qwen3.8-flash-next）与本地 MFLUX 生图（z-image-turbo 默认 + qwen-image-2.1-uncensored 高质量备选），离线自动降级云端并保留 /produce-v1 原版回退技能。",
   "logo": "assets/logo.svg",

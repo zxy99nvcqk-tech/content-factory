@@ -479,9 +479,9 @@ registerAppTool(
   server,
   "open_content_studio",
   {
-    title: "生产力 V2 · 内容工厂",
+    title: "内工·全平台V2",
     description:
-      "打开「生产力 V2 · 内容工厂」可视化控制面板（本地 8000 文案 + 8189 生图全链路），查看全网情报母包、X/小红书/公众号成品、一键复制公众号排版或推送 Typefully 草稿。",
+      "打开「内工·全平台V2」可视化控制面板（本地 8000 文案 + 8189 生图全链路），查看全网情报母包、X/小红书/公众号成品、一键复制公众号排版或推送 Typefully 草稿。",
     inputSchema: {
       run_id: z.string().optional().describe("Optional run_id to focus"),
       tab: z
@@ -495,8 +495,8 @@ registerAppTool(
       },
       "com.google.antigravity/ui": {
         entrypoints: [
-          { type: "aux_pane", title: "生产力 V2 · 内容工厂" },
-          { type: "global", title: "生产力 V2 · 内容工厂" },
+          { type: "aux_pane", title: "内工·全平台V2" },
+          { type: "global", title: "内工·全平台V2" },
         ],
       },
     },
@@ -527,9 +527,9 @@ registerAppTool(
   server,
   "open_content_studio_v1",
   {
-    title: "生产力 V1 · 内容工厂",
+    title: "内工·全平台V1",
     description:
-      "打开「生产力 V1 · 内容工厂」原版云端控制面板（/produce-v1 回退模式，全网情报母包、X/小红书/公众号成品、一键复制公众号排版或推送 Typefully 草稿）。",
+      "打开「内工·全平台V1」原版云端控制面板（/produce-v1 回退模式，全网情报母包、X/小红书/公众号成品、一键复制公众号排版或推送 Typefully 草稿）。",
     inputSchema: {
       run_id: z.string().optional().describe("Optional run_id to focus"),
       tab: z
@@ -543,8 +543,8 @@ registerAppTool(
       },
       "com.google.antigravity/ui": {
         entrypoints: [
-          { type: "aux_pane", title: "生产力 V1 · 内容工厂" },
-          { type: "global", title: "生产力 V1 · 内容工厂" },
+          { type: "aux_pane", title: "内工·全平台V1" },
+          { type: "global", title: "内工·全平台V1" },
         ],
       },
     },
