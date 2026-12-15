@@ -300,5 +300,39 @@ class TestImageClient(unittest.TestCase):
         self.assertFalse(agg["image"]["reachable"])
 
 
+class TestXhsComplianceFallback(unittest.TestCase):
+    def test_xhs_compliance_fallback_to_sibling_video_studio(self) -> None:
+        from collectors.common import PROJECT_ROOT, resolve_xhs_compliance_paths
+
+        with tempfile.TemporaryDirectory() as fake_home:
+            clean_env = {k: v for k, v in os.environ.items() if k != "XHS_COMPLIANCE_SKILL_DIR"}
+            with patch.dict(os.environ, clean_env, clear=True):
+                skill_dir, skill_md, compliance_md, missing = resolve_xhs_compliance_paths(
+                    factory_root=PROJECT_ROOT,
+                    home_dir=Path(fake_home),
+                )
+        self.assertEqual(missing, [])
+        self.assertEqual(skill_dir, PROJECT_ROOT.parent / "video-studio" / "plugin" / "skills" / "video")
+        self.assertTrue(skill_md.is_file())
+        self.assertTrue(compliance_md.is_file())
+
+    def test_xhs_compliance_env_override(self) -> None:
+        from collectors.common import PROJECT_ROOT, resolve_xhs_compliance_paths
+
+        with tempfile.TemporaryDirectory() as td:
+            custom_dir = Path(td) / "custom_xhs_skill"
+            (custom_dir / "references").mkdir(parents=True)
+            (custom_dir / "SKILL.md").write_text("# custom\n", encoding="utf-8")
+            (custom_dir / "references" / "copywriting_compliance.md").write_text("# comp\n", encoding="utf-8")
+            with patch.dict(os.environ, {"XHS_COMPLIANCE_SKILL_DIR": str(custom_dir)}, clear=False):
+                skill_dir, skill_md, compliance_md, missing = resolve_xhs_compliance_paths(
+                    factory_root=PROJECT_ROOT,
+                )
+        self.assertEqual(missing, [])
+        self.assertEqual(skill_dir, custom_dir)
+        self.assertEqual(skill_md, custom_dir / "SKILL.md")
+        self.assertEqual(compliance_md, custom_dir / "references" / "copywriting_compliance.md")
+
+
 if __name__ == "__main__":
     unittest.main()

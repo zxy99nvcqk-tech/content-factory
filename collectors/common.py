@@ -56,6 +56,48 @@ def resolve_output_root(
     return Path(os.path.expanduser(raw_root))
 
 
+def resolve_xhs_compliance_paths(
+    factory_root: Path | None = None,
+    home_dir: Path | None = None,
+) -> tuple[Path, Path, Path, list[str]]:
+    """Resolve XHS compliance skill directory in precedence order:
+    1. XHS_COMPLIANCE_SKILL_DIR env var (if non-empty)
+    2. ~/.gemini/config/skills/xiaohongshu-promo-studio
+    3. <factory_root>/../video-studio/plugin/skills/video
+    """
+    def _inspect(skill_dir: Path) -> tuple[Path, Path, Path, list[str]]:
+        skill_md = skill_dir / "SKILL.md"
+        compliance_md = skill_dir / "references" / "copywriting_compliance.md"
+        missing: list[str] = []
+        if not skill_dir.is_dir():
+            missing.append(str(skill_dir))
+        if not skill_md.is_file():
+            missing.append(str(skill_md))
+        if not compliance_md.is_file():
+            missing.append(str(compliance_md))
+        return skill_dir, skill_md, compliance_md, missing
+
+    raw_dir = (os.environ.get("XHS_COMPLIANCE_SKILL_DIR") or "").strip()
+    if raw_dir:
+        return _inspect(Path(os.path.expanduser(raw_dir)))
+
+    base_home = home_dir if home_dir is not None else Path.home()
+    root = factory_root if factory_root is not None else PROJECT_ROOT
+    candidates = [
+        base_home / ".gemini" / "config" / "skills" / "xiaohongshu-promo-studio",
+        root.parent / "video-studio" / "plugin" / "skills" / "video",
+    ]
+    first_result: tuple[Path, Path, Path, list[str]] | None = None
+    for cand in candidates:
+        res = _inspect(cand)
+        if first_result is None:
+            first_result = res
+        if not res[3]:
+            return res
+    assert first_result is not None
+    return first_result
+
+
 def get_output_dir(category_key: str, run_id: str | None = None, config: dict[str, Any] | None = None) -> Path:
     """Resolve output folder under CONTENT_OUTPUT_ROOT (or default output root)."""
     cfg = config or load_config()

@@ -56,22 +56,44 @@ def _build_subprocess_env() -> dict:
 
 
 def _resolve_xhs_compliance_paths() -> tuple[Path, Path, Path, list[str]]:
+    try:
+        if str(FACTORY_ROOT) not in sys.path:
+            sys.path.insert(0, str(FACTORY_ROOT))
+        from collectors.common import resolve_xhs_compliance_paths
+
+        return resolve_xhs_compliance_paths(factory_root=FACTORY_ROOT)
+    except Exception:
+        pass
+
+    def _inspect(skill_dir: Path) -> tuple[Path, Path, Path, list[str]]:
+        skill_md = skill_dir / "SKILL.md"
+        compliance_md = skill_dir / "references" / "copywriting_compliance.md"
+        missing: list[str] = []
+        if not skill_dir.is_dir():
+            missing.append(str(skill_dir))
+        if not skill_md.is_file():
+            missing.append(str(skill_md))
+        if not compliance_md.is_file():
+            missing.append(str(compliance_md))
+        return skill_dir, skill_md, compliance_md, missing
+
     raw_dir = (os.environ.get("XHS_COMPLIANCE_SKILL_DIR") or "").strip()
-    skill_dir = (
-        Path(os.path.expanduser(raw_dir))
-        if raw_dir
-        else (Path.home() / ".gemini" / "config" / "skills" / "xiaohongshu-promo-studio")
-    )
-    skill_md = skill_dir / "SKILL.md"
-    compliance_md = skill_dir / "references" / "copywriting_compliance.md"
-    missing: list[str] = []
-    if not skill_dir.is_dir():
-        missing.append(str(skill_dir))
-    if not skill_md.is_file():
-        missing.append(str(skill_md))
-    if not compliance_md.is_file():
-        missing.append(str(compliance_md))
-    return skill_dir, skill_md, compliance_md, missing
+    if raw_dir:
+        return _inspect(Path(os.path.expanduser(raw_dir)))
+
+    candidates = [
+        Path.home() / ".gemini" / "config" / "skills" / "xiaohongshu-promo-studio",
+        FACTORY_ROOT.parent / "video-studio" / "plugin" / "skills" / "video",
+    ]
+    first_result = None
+    for cand in candidates:
+        res = _inspect(cand)
+        if first_result is None:
+            first_result = res
+        if not res[3]:
+            return res
+    assert first_result is not None
+    return first_result
 
 
 OUTPUT_ROOT = _resolve_output_root()
