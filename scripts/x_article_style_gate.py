@@ -406,6 +406,17 @@ def evaluate_article(
             }
         )
 
+    # (4) Inline backticks outside fenced code blocks (X Article shows raw backtick characters)
+    inline_bt_hits = re.findall(r"`[^`\n]+`", no_fence)
+    if inline_bt_hits:
+        warnings.append(
+            {
+                "code": "inline_backticks_warning",
+                "message": f"检测到正文行内反引号（{len(inline_bt_hits)} 处），X Article 会露出原始小点 `` ` ``（推送 Typefully 时会自动剥离，建议直接去掉）。",
+                "detail": inline_bt_hits[:6],
+            }
+        )
+
     # Check trailing keyword-line residue
     if non_empty_lines:
         last_line = non_empty_lines[-1]

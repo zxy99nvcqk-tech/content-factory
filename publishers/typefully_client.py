@@ -118,6 +118,7 @@ def _normalize_x_article_markdown(text: str) -> str:
     2. Convert interrupted multi-block ordered lists (which Typefully resets to `1.`)
        into safe non-resetting `1、` / `**1、标题**` markers while preserving tight lists.
     3. Clean malformed inline bold spacing like `** AES **` or standalone `**/**`.
+    4. Strip inline backticks (`code`) outside fenced code blocks since X Article renders them literally.
     """
     lines = re.sub(r"\r\n?", "\n", text).split("\n")
 
@@ -180,6 +181,8 @@ def _normalize_x_article_markdown(text: str) -> str:
             return f"**{stripped}**" if stripped else ""
 
         fixed = re.sub(r"\*\*([^\n]+?)\*\*", _clean_bold_span, fixed)
+        # Strip inline backticks outside fenced code blocks (X Article does not render inline code)
+        fixed = re.sub(r"`([^`\n]+)`", r"\1", fixed)
         pass2.append(fixed)
 
     # Pass 3: detect interrupted ordered lists inside each section (separated by blank lines / code / bullets)

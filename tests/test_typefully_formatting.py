@@ -39,6 +39,24 @@ class TestTypefullyFormattingAndGate(unittest.TestCase):
         out_multi = _normalize_x_article_markdown(multi)
         self.assertEqual(out_multi.strip(), multi.strip())
 
+    def test_strips_inline_backticks_but_preserves_fenced_code(self) -> None:
+        md = (
+            "# 标题测试\n\n"
+            "重型模型 `qwen3.8-flash-next` 与 `max_tokens` 设置。\n\n"
+            "```bash\n"
+            "echo `uname`\n"
+            "```\n"
+        )
+        out = _normalize_x_article_markdown(md)
+        self.assertIn("重型模型 qwen3.8-flash-next 与 max_tokens 设置。", out)
+        self.assertIn("echo `uname`", out)
+
+        bad_res = evaluate_article(md, allow_long=True)
+        self.assertIn("inline_backticks_warning", {w["code"] for w in bad_res["warnings"]})
+
+        clean_res = evaluate_article(out, allow_long=True)
+        self.assertNotIn("inline_backticks_warning", {w["code"] for w in clean_res["warnings"]})
+
     def test_converts_interrupted_ordered_list_but_preserves_tight_list(self) -> None:
         md = (
             "# 标题测试\n\n"
