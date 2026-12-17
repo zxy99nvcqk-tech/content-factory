@@ -28,7 +28,10 @@ content-factory/
 │   ├── wf1_collect_and_brief.py # 第一阶段：查询词裂变 -> 6路采集 -> 清洗 -> 02_brief.md
 │   └── wf2_produce_and_push.py  # 第二阶段：热同步对标库 -> 三线并发创作 -> review.html
 ├── scripts/
+│   ├── init_dropin_run.py       # 11 环节插入式生产批次初始化与附着 CLI
+│   ├── x_article_style_gate.py  # X Article 字数/加粗/短段/标点/防刷分/脱敏硬检查脚本
 │   └── sync_x_writing_agent.py  # 只读热同步 X 写作对标库到 vendor/x-writing-agent
+├── tests/                       # 本地模型封装与 X 长文硬检查单测
 ├── mcp_app/                     # MCP Server + 可视化前端控制面板 (open_content_studio)
 ├── local_models/                # 生产力系统 V2 本地大模型与本地生图封装
 │   ├── config.py                # 读取 env / yaml 优先级解析与密钥脱敏
@@ -39,6 +42,9 @@ content-factory/
 │   ├── pipeline_config.yaml     # 采集时间窗、反娱乐黑名单、Monid 端点、本地模型预设与输出目录配置
 │   └── monid_schemas.json       # Monid 端点 Schema 参考
 ├── plugin/                      # Antigravity 插件与 /produce（V2）+ /produce-v1（回退）Skill 模板
+│   └── skills/produce/references/
+│       ├── x_article_writing_protocol.md  # X 长文强制两段式大纲确认、防静默降级与双闸门硬协议
+│       └── x_article_visual_playbook.md   # X 长文 Punk 风格 × 手机端低认知负载视觉规范
 ├── .env.example                 # 环境变量模板（真实 .env 已被 .gitignore 忽略）
 ├── requirements.txt             # Python 依赖清单
 └── AGENTS.md                    # 跨智能体调用协议与 CLI 速查手册
@@ -91,7 +97,24 @@ LOCAL_IMAGE_MODEL=z-image-turbo
 LOCAL_IMAGE_FALLBACK_MODEL=qwen-image-2.1-uncensored
 ```
 
-> 跨平台/其他机器使用时，可通过 `CONTENT_OUTPUT_ROOT` 覆盖默认产出根目录（也可在 `config/pipeline_config.yaml` 中调整）。
+> 跨平台/其他机器使用时，可通过 `CONTENT_OUTPUT_ROOT` 覆盖默认产出根目录（也可在 `config/pipeline_config.yaml` 中调整）；若推送到自己的 Typefully 账号，请在 `.env` 中覆盖 `TYPEFULLY_SOCIAL_SET_ID`。
+
+### 4. 拉取 `vendor/` 外部规范库（不入库，按需克隆）
+
+为遵守第三方版权与私有语料隔离边界，`vendor/` 已被 `.gitignore` 忽略。新环境复刻时请按需要拉取：
+
+```bash
+# 1. 封面与 X 长文手机友好插图风格库（Punk-Posters）
+git clone https://github.com/adrianpunk/Punk-Posters.git vendor/Punk-Posters
+
+# 2. 小晚风格公众号排版规范
+git clone https://github.com/cyberxiaowan/xiaowan-wechat-layout-skill.git vendor/xiaowan-wechat-layout
+
+# 3. （可选）热同步私有 X 写作对标库（需在 .env 配置 GITHUB_X_WRITING_PAT；不配也可直接按 x_article_writing_protocol.md 执行）
+python scripts/sync_x_writing_agent.py --json
+```
+
+> **小红书合规规范提示**：运行小红书产线时，可通过环境变量 `XHS_COMPLIANCE_SKILL_DIR` 指向包含 `SKILL.md` 与 `references/copywriting_compliance.md` 的合规规范目录。
 
 ---
 
@@ -160,7 +183,19 @@ python scripts/init_dropin_run.py \
 
 支持 `--stage`：`collect`、`brief_to_multi`、`xhs_copy`、`xhs_script`、`xhs_cover`、`wechat_layout`、`wechat_write`、`x_write`、`x_push`、`cover_any`、`review`。可通过 `--run-id` 附着已有批次继续接力下一环节。
 
-### 7. 本地模型探活、文案推理与本地生图（V2 新增）
+### 7. X 长文硬验收与全量自测
+
+```bash
+# X Article 结构、字数、加粗、短段、防刷分与脱敏硬检查
+.venv/bin/python scripts/x_article_style_gate.py \
+  --article path/to/article.md \
+  --forbid-regex "v6|v7"
+
+# 运行单元测试（local_models 与 x_article_style_gate）
+.venv/bin/python -m unittest tests/test_local_models.py tests/test_x_article_style_gate.py -v
+```
+
+### 8. 本地模型探活、文案推理与本地生图（V2 新增）
 
 ```bash
 # 统一检查本地文案 (8000) 与本地生图 (8189) 在线状态
