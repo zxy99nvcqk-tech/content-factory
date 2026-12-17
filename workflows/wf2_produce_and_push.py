@@ -284,6 +284,7 @@ async def run_x_line():
     x_dir = OUTPUT_ROOT / "01_X推特长文" / run_id
     x_dir.mkdir(parents=True, exist_ok=True)
     x_agent_dir = FACTORY_ROOT / "vendor" / "x-writing-agent"
+    x_visual_playbook = FACTORY_ROOT / "plugin" / "skills" / "produce" / "references" / "x_article_visual_playbook.md"
     punk_skill = FACTORY_ROOT / "vendor" / "Punk-Posters" / "skills" / "punk-cover" / "SKILL.md"
     mode_guidance = {
         "cover_only": "本次仅需读取文章/母素材并生成 16:9 横版封面保存到 cover.png，无需重写 article.md。",
@@ -318,7 +319,7 @@ async def run_x_line():
 2. 选定切入角度：{angle}
 3. {mode_guidance}{extra_rule_block}{local_llm_guidance}
 4. 若目录 `{x_agent_dir}` 存在，请先读取其中的 `SKILL.md`、`rules/` 与 `corpus/` 最新对标文章，严格按其网感、去 AI 味、断言节奏规则处理；若该目录尚未同步成功，则用专业一线构建者口吻撰写高密度长文（带实操证据与原链接）。
-5. **排版格式强制使用 X Article（长文章）格式，严禁拆成推文串（Thread）格式**：首行用 `# <文章主标题>`，正文仅使用二级章节 `## `（不使用 `###` 三级标题，可用独立 `**小节标题**` 代替）、`>` 金句引用块、结构化列表与文内相对路径配图 `![图注](images/...)`，将 X 长文终稿保存到 `{article_path}`（若 `task_mode=='cover_only'` 且文件已存在则保留）。
+5. **排版格式与每节一图视觉铁律（严禁拆成推文串，严禁撞模板）**：首行用 `# <文章主标题>`，正文仅使用二级章节 `## `（不使用 `###` 三级标题，可用独立 `**小节标题**` 代替）、`>` 金句引用块与结构化列表。同时请读取 `{x_visual_playbook}`（若存在），除非本次为 `cover_only` / `push_only`，否则必须为每个 `##` 章节定制 1 张视觉形态各异（手绘对照 / 数据仪表盘 / 平面蓝图 / 翻车工单+管线 / 分层金字塔 / 地铁闯关图 / 瑞士体检卡等）的 `16:9` 示意图/说明图（含中文图一律 HTML5+SVG → Headless Chrome 截图保障零乱码），落盘至 `{x_dir / 'images'}` 并**逐张 `read_file` 肉眼验收**后，再以 `![一句话图注](images/fig_0X_....png)` 嵌入对应节承接句之后（禁放 `##` 正下方），将 X 长文终稿保存到 `{article_path}`（若 `task_mode=='cover_only'` 且文件已存在则保留）。
 6. {cover_step}
 7. {push_step}
 返回生成文件路径与草稿状态总结。""",

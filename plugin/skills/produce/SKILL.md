@@ -90,7 +90,7 @@ Workflow 2 完成后：
 | 小红书 / 视频号封面设计 | `xhs_cover` | 读 `vendor/Punk-Posters/skills/punk-cover/SKILL.md` + `copywriting_compliance.md` + `local_models.image_client --platform xhs`（不满意切 `--quality high`） | `02_小红书/<主线或辅线>/<run_id>/cover_*.png` | `xhs` |
 | 公众号小晚风格排版 / 转一键复制 HTML | `wechat_layout` | 读 `vendor/xiaowan-wechat-layout/SKILL.md`（模式 B）+ 运行 `.venv/bin/python publishers/wechat_html_renderer.py` | `03_微信公众号/<run_id>/article.md` + `wechat_paste.html` | `wechat` |
 | 公众号写稿 + 小晚排版全套 | `wechat_write` | 读 `vendor/xiaowan-wechat-layout/SKILL.md` + `local_models.llm_client --role copywriting` + `wechat_html_renderer.py` + `image_client --platform wechat` | `03_微信公众号/<run_id>/` | `wechat` |
-| X 长文写作 / 去 AI 味润色 | `x_write` | 可选 `sync_x_writing_agent.py` + 读 `vendor/x-writing-agent/` + `local_models.llm_client --role copywriting`（**默认产出原生 X Article 格式：`#` + `##` + `>` + 配图**） | `01_X推特长文/<run_id>/article.md` | `x` |
+| X 长文写作 / 去 AI 味润色 | `x_write` | 可选 `sync_x_writing_agent.py` + 读 `vendor/x-writing-agent/` 与 `references/x_article_visual_playbook.md` + `local_models.llm_client --role copywriting`（**默认产出原生 X Article 格式：`#` + `##` + `>` + 每节 1 张不同视觉类型的 16:9 示意图/说明图**） | `01_X推特长文/<run_id>/article.md` | `x` |
 | X 文案直接存 Typefully 草稿箱 | `x_push` | 在仓库根目录运行 `.venv/bin/python -B -m publishers.typefully_client`（默认 `--mode article` 推原生 `x_article` 长文章，自动上传内嵌配图；严禁自动发布） | `01_X推特长文/<run_id>/typefully_draft.json` | `x` |
 | 为任意平台生成封面图（Punk 风格） | `cover_any` | 读 `vendor/Punk-Posters/skills/punk-cover/SKILL.md`，跑 `local_models.image_client --platform x\|xhs\|sph\|wechat`，`read_file` 自查不满再跑 `--quality high` | 对应平台 `<run_id>/` | 对应平台 Tab |
 | 刷新或重建总览验收台 HTML | `review` | 运行 `.venv/bin/python publishers/review_dashboard.py --run-id <run_id>` | `04_总览验收台/<run_id>_review.html` | `brief` |
@@ -115,6 +115,7 @@ Workflow 2 完成后：
    - **轻量单环节直通执行（如 `xhs_copy` / `wechat_layout` / `x_push` / `cover_any` / `xhs_script` / `wechat_write` / `x_write`）**：
      无需拉起重型多 Agent 编排，直接在当前会话严格读取上表对应的规范文件（如 `copywriting_compliance.md`、`xiaowan-wechat-layout/SKILL.md`、`x-writing-agent`、`punk-cover/SKILL.md`），优先调用 `local_models.llm_client`（`tenet` 去 AI 味写作）与 `local_models.image_client`（`z-image-turbo` 默认出图 + `read_file` 验收不合格再用 `--quality high` 切换 `qwen-image-2.1-uncensored`；离线则回退宿主能力），并执行对应渲染/推送脚本，将成品写回 `target_dir`。
      - **保原意约束**：排版与润色默认保留用户核心原意与信息点；若用户明确表示“正文已定稿不要改字”，则严格遵循模式 B，**绝不擅自删改正文句子**，仅做结构加标、HTML 渲染与合规风险提示。
+     - **X 长文「每节一图、图种不固定」配图铁律**：执行 `x_write` 时必须先读 `references/x_article_visual_playbook.md`，除生成 `16:9` 封面 `cover.png` 外，还须为每个 `##` 章节定制 1 张视觉形态彼此不同的 `16:9` 示意图/说明图（含中文内容一律用 HTML5+SVG → Headless Chrome 截图保障零乱码），落盘到 `images/`，**逐张调用 `read_file` 肉眼验收**后，再以 `![一句话图注](images/fig_0X_*.png)` 自然嵌入各节承接句之后。
    - **自带素材多线并发（`brief_to_multi`）**：
      调用 `run_workflow` 运行 `workflows/wf2_produce_and_push.py`，传入 `lines`（如 `["xhs", "wechat"]`）、`source_text` 或 `source_file`、`task_mode`（`full` / `format_only` / `layout_only` / `cover_only` / `push_only`）、`custom_instruction` 与 `xhs_mode` / `push_typefully`。
    - **仅情报采集（`collect`）**：
