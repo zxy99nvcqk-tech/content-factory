@@ -284,6 +284,8 @@ async def run_x_line():
     x_dir = OUTPUT_ROOT / "01_X推特长文" / run_id
     x_dir.mkdir(parents=True, exist_ok=True)
     x_agent_dir = FACTORY_ROOT / "vendor" / "x-writing-agent"
+    x_writing_protocol = FACTORY_ROOT / "plugin" / "skills" / "produce" / "references" / "x_article_writing_protocol.md"
+    x_style_gate = FACTORY_ROOT / "scripts" / "x_article_style_gate.py"
     x_visual_playbook = FACTORY_ROOT / "plugin" / "skills" / "produce" / "references" / "x_article_visual_playbook.md"
     punk_skill = FACTORY_ROOT / "vendor" / "Punk-Posters" / "skills" / "punk-cover" / "SKILL.md"
     mode_guidance = {
@@ -317,9 +319,9 @@ async def run_x_line():
             prompt=f"""你是 X（推特）长文主笔与视觉制片人。
 1. 读取母素材包：{brief_path}
 2. 选定切入角度：{angle}
-3. {mode_guidance}{extra_rule_block}{local_llm_guidance}
-4. 若目录 `{x_agent_dir}` 存在，请先读取其中的 `SKILL.md`、`rules/` 与 `corpus/` 最新对标文章，严格按其网感、去 AI 味、断言节奏规则处理；若该目录尚未同步成功，则用专业一线构建者口吻撰写高密度长文（带实操证据与原链接）。
-5. **排版格式与 Punk 手机友好配图铁律（严禁拆成推文串，严禁高信息密度文字墙）**：首行用 `# <文章主标题>`，正文仅使用二级章节 `## `（不使用 `###` 三级标题，可用独立 `**小节标题**` 代替）、`>` 金句引用块与结构化列表。同时请读取 `{punk_skill}` 与 `{x_visual_playbook}`（若存在），除非本次为 `cover_only` / `push_only`，否则封面与正文插图统一使用 `vendor/Punk-Posters/styles/` 中互不重复的风格原子：为每个 `##` 章节定制 1 张 `4:3` 手机友好极简隐喻插图（一图只讲一个核心隐喻 + 大留白 + 极短大字标题 ≤10 字，严禁多格文字墙或密集数据看板），落盘至 `{x_dir / 'images'}` 并**逐张 `read_file` 核验汉字零错字与手机可读性**后，再以 `![一句话图注](images/fig_0X_....png)` 嵌入对应节承接句之后（禁放 `##` 正下方），将 X 长文终稿保存到 `{article_path}`（若 `task_mode=='cover_only'` 且文件已存在则保留）。
+3. {mode_guidance}{extra_rule_block}{local_llm_guidance}（注意：若调用 `local_models.llm_client` 返回非 0 如 `HTTP 507` 内存不足，务必在回执中显式标注失败模型与具体错误原因，严禁静默隐瞒。）
+4. 请先读取 `{x_writing_protocol}`（唯一权威写作与排期口径）；若目录 `{x_agent_dir}` 存在，同时读取其中的 `SKILL.md`、`rules/x-style.md`、`rules/x-risk.md` 与 `assets/style-library/爆款画像-按领域.md`（对应题材节）及 `corpus/` 对标样本，严格执行：单篇目标 **2,000–3,500 字**（硬上限 3,800 字，除非用户明确要求超长版）、行内加粗 ≤6（推荐 ≤3）、总加粗 ≤16、正文段落 20–60 字（超 120 字长段 ≤1 且禁超 160 字）、引号用「」、禁破折号、禁 AI 套话与自我打分词、严禁混入上游原作者人设，且禁止机械塞词刷分。
+5. **排版格式、双脚本硬验收与 Punk 手机友好配图铁律（严禁拆成推文串，严禁高信息密度文字墙）**：首行用 `# <文章主标题>`，正文仅使用二级章节 `## `（不使用 `###` 三级标题，可用独立 `**小节标题**` 代替）、`>` 金句引用块与结构化列表。同时请读取 `{punk_skill}` 与 `{x_visual_playbook}`（若存在），除非本次为 `cover_only` / `push_only`，否则封面与正文插图统一使用 `vendor/Punk-Posters/styles/` 中互不重复的风格原子：为每个 `##` 章节定制 1 张 `4:3` 手机友好极简隐喻插图（一图只讲一个核心隐喻 + 大留白 + 极短大字标题 ≤10 字，严禁多格文字墙或密集数据看板），落盘至 `{x_dir / 'images'}` 并**逐张 `read_file` 核验汉字零错字与手机可读性**后，再以 `![一句话图注](images/fig_0X_....png)` 嵌入对应节承接句之后（禁放 `##` 正下方），将 X 长文终稿保存到 `{article_path}`（若 `task_mode=='cover_only'` 且文件已存在则保留）。完成正文后必须依次跑通双脚本硬验收：`"{PYTHON_BIN}" "{x_agent_dir / 'scripts' / 'originality_quality_gate.py'}" -a "{article_path}" -s "{brief_path}"` 与 `"{PYTHON_BIN}" "{x_style_gate}" --article "{article_path}"`（全过再进入推送）。
 6. {cover_step}（封面同样严格遵循 `{punk_skill}` 选定一套 Punk 风格编译提示词，X 请求 `5:2` 按最接近支持比例 `21:9` 生成或居中裁切至 `21:9` 并 `read_file` 验收）。
 7. {push_step}
 返回生成文件路径与草稿状态总结。""",

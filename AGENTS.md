@@ -63,8 +63,9 @@
    若成功，可参考 `vendor/x-writing-agent/` 中的写作规范与最新语料；若未配置 PAT，则直接降级使用一线构建者高密度长文口吻。
 
 2. **X 推特长文线**（输出目录：`<CONTENT_OUTPUT_ROOT>/01_X推特长文/<run_id>/`）：
-   - 撰写长文终稿保存至 `article.md`。
-   - （可选）生成 16:9 封面 `cover.png`。
+   - 严格遵循 `plugin/skills/produce/references/x_article_writing_protocol.md`（单篇 2,000–3,500 字、行内加粗 ≤6、短段 20–60 字、两段式大纲确认、禁止本地 `tenet` `HTTP 507` 静默滑给轻量模型），撰写长文终稿保存至 `article.md`。
+   - 运行双脚本硬验收：`python3 vendor/x-writing-agent/scripts/originality_quality_gate.py -a "<x_dir>/article.md"` 与 `.venv/bin/python scripts/x_article_style_gate.py --article "<x_dir>/article.md"`。
+   - （可选）按 `plugin/skills/produce/references/x_article_visual_playbook.md` 与 `vendor/Punk-Posters/skills/punk-cover/SKILL.md` 生成 `21:9` 封面 `cover.png` 与每节 `4:3` 极简隐喻图。
    - 若用户确认推送 Typefully，执行：
      ```bash
      .venv/bin/python -B -m publishers.typefully_client \
@@ -123,7 +124,7 @@ python scripts/init_dropin_run.py \
 | `xhs_cover` | 小红书 / 视频号封面图 | `02_小红书/<图文辅线\|视频主线>/<run_id>/` | `xhs` |
 | `wechat_layout` | 公众号小晚风格排版（模式 B，不改正文）+ HTML | `03_微信公众号/<run_id>/` | `wechat` |
 | `wechat_write` | 公众号深度撰稿 + 小晚排版 + 头图 | `03_微信公众号/<run_id>/` | `wechat` |
-| `x_write` | X 推特长文写作 / 去 AI 味润色 | `01_X推特长文/<run_id>/` | `x` |
+| `x_write` | X 推特长文写作（先走 `references/x_article_writing_protocol.md` 素材入账+大纲确认 + 双闸门硬验收 `scripts/x_article_style_gate.py`） | `01_X推特长文/<run_id>/` | `x` |
 | `x_push` | X 已有成稿直接推 Typefully 未发布草稿 | `01_X推特长文/<run_id>/` | `x` |
 | `cover_any` | 任意指定平台（`--platform x\|xhs\|wechat`）封面 | 对应平台 `<run_id>/` | 对应平台 Tab |
 | `review` | 重建总览验收台 HTML | `04_总览验收台/` | `brief` |
