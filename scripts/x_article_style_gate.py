@@ -344,6 +344,68 @@ def evaluate_article(
             }
         )
 
+    # 7b. Typefully / X Article layout regression guards
+    # (1) Indented fenced code blocks
+    indented_fences = [
+        ln.strip()
+        for ln in norm_text.splitlines()
+        if re.match(r"^[ \t]+(?:`{3,}|~{3,})", ln)
+    ]
+    if indented_fences:
+        errors.append(
+            {
+                "code": "indented_fenced_code",
+                "message": f"检测到带前导缩进的围栏代码块（{len(indented_fences)} 处），会导致 X Article 排版错位，请顶格对齐。",
+                "detail": indented_fences[:5],
+            }
+        )
+
+    # (2) Malformed bold spacing like `** AES **` or standalone `**/**`
+    # Check each balanced `**...**` token on the line (non-greedy inside single line)
+    bad_bold_hits: list[str] = []
+    for ln in prose_no_code.splitlines():
+        for m in re.finditer(r"\*\*([^\n]+?)\*\*", ln):
+            inner = m.group(1)
+            if not inner or "*" in inner:
+                continue
+            if re.fullmatch(r"[/\\|·•\-—]+", inner) or inner[0] in " \t" or inner[-1] in " \t":
+                bad_bold_hits.append(m.group(0))
+    if bad_bold_hits:
+        errors.append(
+            {
+                "code": "malformed_bold_spacing",
+                "message": f"检测到无效加粗写法（星号内侧带空格或仅加粗斜杠，{len(bad_bold_hits)} 处），发布后会露出原始 `**` 符号。",
+                "detail": bad_bold_hits[:5],
+            }
+        )
+
+    # (3) Interrupted ordered lists within the same ## section (Typefully resets numbering to 1.)
+    sec_chunks = re.split(r"(?m)(?=^#{1,2}\s+)", no_fence)
+    interrupted_ol_hits: list[str] = []
+    for chunk in sec_chunks:
+        c_lines = chunk.splitlines()
+        ol_idx = [idx_l for idx_l, l in enumerate(c_lines) if re.match(r"^\d+\.\s+", l)]
+        if len(ol_idx) >= 2:
+            for k in range(len(ol_idx) - 1):
+                a, b = ol_idx[k], ol_idx[k + 1]
+                between = c_lines[a + 1 : b]
+                if any(
+                    (not bl.strip())
+                    or bl.lstrip().startswith(("```", "~~~", "- ", "* ", "+ ", ">"))
+                    or (bl.strip() and not re.match(r"^\d+\.\s+", bl))
+                    for bl in between
+                ):
+                    interrupted_ol_hits.append(c_lines[a].strip()[:40])
+                    break
+    if interrupted_ol_hits:
+        errors.append(
+            {
+                "code": "interrupted_ordered_list",
+                "message": "同一章节内存在被空行/代码块/子列表打断的有序列表，Typefully 导入会全部重置为 `1.`；请改用 `**第一步：…**` 或紧凑单行列表。",
+                "detail": interrupted_ol_hits[:5],
+            }
+        )
+
     # Check trailing keyword-line residue
     if non_empty_lines:
         last_line = non_empty_lines[-1]
