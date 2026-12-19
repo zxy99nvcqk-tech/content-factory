@@ -44,7 +44,8 @@ content-factory/
 ├── plugin/                      # Antigravity 插件与 /produce（V2）+ /produce-v1（回退）Skill 模板
 │   └── skills/produce/references/
 │       ├── x_article_writing_protocol.md  # X 长文强制两段式大纲确认、防静默降级与双闸门硬协议
-│       └── x_article_visual_playbook.md   # X 长文 Punk 风格 × 手机端低认知负载视觉规范
+│       ├── x_article_visual_playbook.md   # X 长文 Punk 风格 × 手机端低认知负载视觉规范
+│       └── xhs_style_playbook.md          # 小红书「工具书型（收藏>点赞）」图文 & 视频统一风格手册
 ├── .env.example                 # 环境变量模板（真实 .env 已被 .gitignore 忽略）
 ├── requirements.txt             # Python 依赖清单
 └── AGENTS.md                    # 跨智能体调用协议与 CLI 速查手册

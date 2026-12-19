@@ -339,6 +339,7 @@ async def run_xhs_line():
     xhs_dir = OUTPUT_ROOT / "02_小红书" / ("图文辅线" if is_img else "视频主线") / run_id
     xhs_dir.mkdir(parents=True, exist_ok=True)
     punk_skill = FACTORY_ROOT / "vendor" / "Punk-Posters" / "skills" / "punk-cover" / "SKILL.md"
+    xhs_style_playbook = FACTORY_ROOT / "plugin" / "skills" / "produce" / "references" / "xhs_style_playbook.md"
     xhs_skill_dir, xhs_skill_md, xhs_compliance_md, missing_xhs = _resolve_xhs_compliance_paths()
     if missing_xhs:
         return {
@@ -353,12 +354,17 @@ async def run_xhs_line():
     try:
         if task_mode == "cover_only":
             xhs_cover_target = xhs_dir / ("cover_3x4.png" if is_img else "cover_xhs_3x4.png")
-            xhs_cover_desc = f"参考 `{punk_skill}`，生成小红书 3:4 竖版封面保存到 `{xhs_cover_target}`" + (
-                f"（如需视频号同步，可额外用 `--platform sph` 生成 `{xhs_dir / 'cover_sph_6x7.png'}`）" if not is_img else ""
-            ) + "。"
+            xhs_cover_desc = (
+                f"严格按 `{xhs_style_playbook}` 模板生成小红书 3:4 竖版封面保存到 `{xhs_cover_target}`"
+                "（黑/深灰底 `#0B0D10`/`#161A20` 配键盘/代码暗纹或真实软件界面截图、居中工具 Logo、"
+                "3–4 行大字采用白字为主/绿色强调/红或橙色做对比词、沿用笔记/视频短标题；"
+                "严禁真人/一次性人脸、箭头、红框、圆圈、卖点爆炸贴与二维码）"
+                + (f"（如需视频号同步，请额外用 `--platform sph` 生成浅暖米白笔记体 `{xhs_dir / 'cover_sph_6x7.png'}`）" if not is_img else "")
+                + "。"
+            )
             res = await agent(
                 prompt=f"""你是小红书视觉封面制作人。
-1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `{xhs_compliance_md}` 的封面防同质化与无二维码规范。{extra_rule_block}
+1. 先读取 `{xhs_style_playbook}` 与 `{xhs_compliance_md}`，读取母素材包：{brief_path}（聚焦角度：{angle}）。严守黑/深灰底工具书模板与无二维码规范（**不套用 Punk-Posters 海报风**）。{extra_rule_block}
 2. {_build_local_image_step("xhs", xhs_cover_target, xhs_cover_desc)}
 返回产出文件路径列表。""",
                 schema={"type": "string"},
@@ -369,9 +375,9 @@ async def run_xhs_line():
             target_file = xhs_dir / ("post.md" if is_img else "copywriting.md")
             res = await agent(
                 prompt=f"""你是小红书 AI 实操文案排版与合规编辑。
-1. 先读取 `{xhs_compliance_md}`，严格遵守「AI 领域实操博主」主定位与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
+1. 先读取 `{xhs_style_playbook}` 与 `{xhs_compliance_md}`，严格遵守「工具书型（收藏 > 点赞）」默认风格与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
 2. 读取输入素材：{brief_path}（切入角度：{angle}）。{extra_rule_block}{local_llm_guidance}
-3. 在尽量保留用户原有核心信息与事实的前提下，完成小红书风格分段呼吸感排版、违禁词替换、爆款钩子标题备选（2-3 个）、正文与合规 `#` 标签配比，写入 `{target_file}`。
+3. 在尽量保留用户原有核心信息与事实的前提下，完成标题备选（2-3 个，平均约 22 字、`工具/对象 + 收益/动作 + 教程/攻略` 三段式、工具名保留英文、陈述结果少问句、无花哨符号）、工具书式干货正文（结尾干净收口，不加点赞关注三连引导）、合规 `#` 标签配比，写入 `{target_file}`。
 返回产出文件路径及修改/合规检查要点。""",
                 schema={"type": "string"},
                 role="XHS Copy Formatter",
@@ -382,13 +388,13 @@ async def run_xhs_line():
             sph_vid_cover = xhs_dir / "cover_sph_6x7.png"
             res = await agent(
                 prompt=f"""你是小红书 AI 实操视频主线策划。
-1. 先读取 `{xhs_skill_md}` 及 `{xhs_compliance_md}`，严格遵守「AI 领域实操与工具教程博主」主定位与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
+1. 先读取 `{xhs_style_playbook}`、`{xhs_skill_md}` 及 `{xhs_compliance_md}`，严格遵守「工具书型（收藏 > 点赞）」默认风格与 2026 合规红线（禁导流谐音/绝对化用语、前 4-5 个 AI 主赛道标签 + 1-2 个场景词）。
 2. 读取母素材包：{brief_path}（聚焦角度：{angle}）。{extra_rule_block}{local_llm_guidance}
 3. 为本次选题输出完整视频筹备包至 `{xhs_dir}`：
-   - `oral_script.md`：真人唠嗑口播逐字稿 + 对应分段时长估算；
+   - `oral_script.md`：工具书型口播与分镜脚本（纯电脑录屏不露脸、手机测试仅露手；底部居中白字黑边字幕；开头 0–30s 先给成品结果再切 1 屏对比数据卡；中段按装环境/官方命令/实跑推进，每 10–20s 录屏与文字卡交替，对比卡仅占 2–3 屏，可插极简章节卡；结尾回到总结数字表，口播「好，今天的视频就到这里」干净收口，**不加点赞关注/三连/片尾模板**）；
    - `teleprompter.html`：离线大字滚动提词器网页；
-   - `copywriting.md`：小红书 + 视频号双平台合规标题、正文、章节时间轴占位与评论区引导模板；
-   - {_build_local_image_step("xhs", xhs_vid_cover, f"参考 `{punk_skill}`，生成小红书 3:4 封面 `{xhs_vid_cover}` 与视频号 6:7 封面 `{sph_vid_cover}`（视频号请用 `--platform sph`）。")}
+   - `copywriting.md`：标题备选（平均约 22 字、`工具/对象 + 收益/动作 + 教程/攻略` 三段式、工具名保留英文、陈述结果少问句、无花哨符号）+ 小红书/视频号双平台合规正文（无点赞关注引导）+ 精确到秒 `📌 视频章节：` 占位与合规标签；
+   - {_build_local_image_step("xhs", xhs_vid_cover, f"严格按 `{xhs_style_playbook}` 生成小红书 3:4 封面 `{xhs_vid_cover}`（黑/深灰底暗纹或真实界面截图 + 居中工具 Logo + 3–4 行白主/绿强调/红橙对比大字；严禁人脸、箭头、红框、圆圈、爆炸贴与二维码）；视频号 6:7 封面 `{sph_vid_cover}` 保持浅暖米白笔记体区隔（请用 `--platform sph`）。")}
 返回产出文件列表与录屏/配音下一步指引。""",
                 schema={"type": "string"},
                 role="XHS Video Producer",
@@ -398,9 +404,9 @@ async def run_xhs_line():
             xhs_img_cover = xhs_dir / "cover_3x4.png"
             res = await agent(
                 prompt=f"""你是小红书 AI 图文主理人。
-1. 读取母素材包：{brief_path}（聚焦角度：{angle}），并遵守 `{xhs_compliance_md}` 的 2026 合规要求。{extra_rule_block}{local_llm_guidance}
-2. 编写小红书高收藏干货图文脚本（标题备选、正文、标签）保存到 `{xhs_dir / 'post.md'}`。
-3. {_build_local_image_step("xhs", xhs_img_cover, f"参考 `{punk_skill}`，生成 3:4 竖版封面 `{xhs_img_cover}` 及核心信息卡片组图 `{xhs_dir / 'card_01.png'}`、`{xhs_dir / 'card_02.png'}`。")}
+1. 先读取 `{xhs_style_playbook}` 与 `{xhs_compliance_md}`，读取母素材包：{brief_path}（聚焦角度：{angle}）。严格遵守「工具书型（收藏 > 点赞）」默认风格与 2026 合规要求。{extra_rule_block}{local_llm_guidance}
+2. 编写小红书工具书型高收藏图文脚本保存到 `{xhs_dir / 'post.md'}`：标题备选（平均约 22 字、`工具/对象 + 收益/动作 + 教程/攻略` 三段式、工具名保留英文、陈述结果少问句、无花哨符号）、克制干货正文（可复制命令/步骤/数据对比，结尾不加点赞关注三连引导）、合规标签（前 4-5 个 AI 主赛道词 + 末尾 1-2 个场景词）。
+3. {_build_local_image_step("xhs", xhs_img_cover, f"严格按 `{xhs_style_playbook}` 生成 3:4 竖版封面 `{xhs_img_cover}`（黑/深灰底暗纹或真实界面截图 + 居中工具 Logo + 3–4 行白主/绿强调/红橙对比大字；严禁人脸、箭头、红框、圆圈、爆炸贴与二维码）及黑/深灰工具书数据卡组图 `{xhs_dir / 'card_01.png'}`（成品结果/对比数字表）、`{xhs_dir / 'card_02.png'}`（总结数字表收尾）。")}
 返回产出文件列表。""",
                 schema={"type": "string"},
                 role="XHS Image-Text Producer",

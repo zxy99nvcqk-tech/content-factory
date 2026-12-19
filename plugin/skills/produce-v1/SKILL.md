@@ -70,9 +70,9 @@ Workflow 2 完成后：
 | :--- | :--- | :--- | :--- | :--- |
 | 只要全网采集 / 只要情报母包 | `collect` | 运行 `workflows/wf1_collect_and_brief.py`（`use_local_llm: false`，止步于 `02_brief.md`） | `00_情报与选题库/<run_id>/` | `brief` |
 | 自带素材 / 已有文案跳过采集多线生产 | `brief_to_multi` | `wf2_produce_and_push.py`（传 `lines`、`source_text`/`source_file`、`task_mode`，并设 `use_local_llm: false`、`use_local_image: false`） | 各选中平台 `<run_id>/` | `brief` 或首条选中产线 |
-| 小红书文案排版 / 改写 / 2026 合规检查 | `xhs_copy` | 读取 `xiaohongshu-promo-studio/references/copywriting_compliance.md` | `02_小红书/图文辅线/<run_id>/post.md`（或视频主线 `copywriting.md`） | `xhs` |
-| 小红书唠嗑口播稿 / 提词器 / 视频脚本 | `xhs_script` | 读取 `xiaohongshu-promo-studio/SKILL.md` 与 `copywriting_compliance.md` | `02_小红书/视频主线/<run_id>/oral_script.md` 等 | `xhs` |
-| 小红书 / 视频号封面设计 | `xhs_cover` | 读取 `vendor/Punk-Posters/skills/punk-cover/SKILL.md` + `copywriting_compliance.md` | `02_小红书/<主线或辅线>/<run_id>/cover_*.png` | `xhs` |
+| 小红书文案排版 / 改写 / 2026 合规检查 | `xhs_copy` | **先读 `../produce/references/xhs_style_playbook.md`** + 读取 `xiaohongshu-promo-studio/references/copywriting_compliance.md` | `02_小红书/图文辅线/<run_id>/post.md`（或视频主线 `copywriting.md`） | `xhs` |
+| 小红书口播稿 / 提词器 / 视频脚本 | `xhs_script` | **先读 `../produce/references/xhs_style_playbook.md`** + 读取 `xiaohongshu-promo-studio/SKILL.md` 与 `copywriting_compliance.md` | `02_小红书/视频主线/<run_id>/oral_script.md` 等 | `xhs` |
+| 小红书 / 视频号封面设计 | `xhs_cover` | **小红书封面先读 `../produce/references/xhs_style_playbook.md`**（黑/深灰底+居中Logo+白绿红橙大字、无人脸/箭头/红框/圆圈/爆炸贴）+ `copywriting_compliance.md`；视频号维持暖白笔记体区隔 | `02_小红书/<主线或辅线>/<run_id>/cover_*.png` | `xhs` |
 | 公众号小晚风格排版 / 转一键复制 HTML | `wechat_layout` | 读取 `vendor/xiaowan-wechat-layout/SKILL.md`（模式 B）+ 运行 `.venv/bin/python publishers/wechat_html_renderer.py` | `03_微信公众号/<run_id>/article.md` + `wechat_paste.html` | `wechat` |
 | 公众号写稿 + 小晚排版全套 | `wechat_write` | 读取 `vendor/xiaowan-wechat-layout/SKILL.md` + `.venv/bin/python publishers/wechat_html_renderer.py` + 可选 `cover_2.35x1.png` | `03_微信公众号/<run_id>/` | `wechat` |
 | X 长文写作 / 去 AI 味润色 | `x_write` | 可选 `.venv/bin/python scripts/sync_x_writing_agent.py` + 读 `vendor/x-writing-agent/`（**默认产出原生 X Article 长文章格式：`#` 主标题 + `##` 章节 + `>` 引用 + 内嵌配图，严禁拆成推文串**） | `01_X推特长文/<run_id>/article.md` | `x` |
@@ -98,7 +98,8 @@ Workflow 2 完成后：
 
 2. **按环节类型执行内容工厂流程**：
    - **轻量单环节直通执行（如 `xhs_copy` / `wechat_layout` / `x_push` / `cover_any` / `xhs_script` / `wechat_write` / `x_write`）**：
-     无需拉起重型多 Agent 编排，直接在当前会话严格读取上表对应的规范文件（如 `copywriting_compliance.md`、`xiaowan-wechat-layout/SKILL.md`、`x-writing-agent`、`punk-cover/SKILL.md`）并执行对应渲染/推送脚本，将成品写回 `target_dir`。
+     无需拉起重型多 Agent 编排，直接在当前会话严格读取上表对应的规范文件（如 **`../produce/references/xhs_style_playbook.md`**、`copywriting_compliance.md`、`xiaowan-wechat-layout/SKILL.md`、`x-writing-agent`、`punk-cover/SKILL.md`）并执行对应渲染/推送脚本，将成品写回 `target_dir`。
+     - **小红书「工具书型（图文 & 视频）」铁律**：凡产出小红书内容，均默认遵循 **`../produce/references/xhs_style_playbook.md`**（约 `22` 字三段标题+英文工具名+陈述结果无花哨符号；黑/深灰底+居中Logo+白绿红橙封面且无人脸/箭头/红框/圆圈/爆炸贴；视频纯录屏不露脸、白字黑边字幕、开头先给结果再切对比卡、10–20s 交替、结尾数字表干货讲完就走无三连）。
      - **保原意约束**：排版与润色默认保留用户核心原意与信息点；若用户明确表示“正文已定稿不要改字”，则严格遵循模式 B，**绝不擅自删改正文句子**，仅做结构加标、HTML 渲染与合规风险提示。
    - **自带素材多线并发（`brief_to_multi`）**：
      调用 `run_workflow` 运行 `workflows/wf2_produce_and_push.py`，传入 `lines`（如 `["xhs", "wechat"]`）、`source_text` 或 `source_file`、`task_mode`（`full` / `format_only` / `layout_only` / `cover_only` / `push_only`）、`custom_instruction`、`xhs_mode` / `push_typefully`，以及 `use_local_llm: false`、`use_local_image: false`。

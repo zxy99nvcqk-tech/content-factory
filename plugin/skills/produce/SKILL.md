@@ -85,9 +85,9 @@ Workflow 2 完成后：
 | :--- | :--- | :--- | :--- | :--- |
 | 只要全网采集 / 只要情报母包 | `collect` | 运行 `workflows/wf1_collect_and_brief.py`（止步于 `02_brief.md`） | `00_情报与选题库/<run_id>/` | `brief` |
 | 自带素材 / 已有文案跳过采集多线生产 | `brief_to_multi` | `wf2_produce_and_push.py`（传 `lines`、`source_text`/`source_file`、`task_mode`） | 各选中平台 `<run_id>/` | `brief` 或首条选中产线 |
-| 小红书文案排版 / 改写 / 2026 合规检查 | `xhs_copy` | 读 `xiaohongshu-promo-studio/references/copywriting_compliance.md` + 可调用 `local_models.llm_client --role copywriting`（`tenet`） | `02_小红书/图文辅线/<run_id>/post.md`（或视频主线 `copywriting.md`） | `xhs` |
-| 小红书唠嗑口播稿 / 提词器 / 视频脚本 | `xhs_script` | 读 `xiaohongshu-promo-studio/SKILL.md` 与 `copywriting_compliance.md` + `local_models.llm_client --role copywriting` | `02_小红书/视频主线/<run_id>/oral_script.md` 等 | `xhs` |
-| 小红书 / 视频号封面设计 | `xhs_cover` | 读 `vendor/Punk-Posters/skills/punk-cover/SKILL.md` + `copywriting_compliance.md` + `local_models.image_client --platform xhs`（不满意切 `--quality high`） | `02_小红书/<主线或辅线>/<run_id>/cover_*.png` | `xhs` |
+| 小红书文案排版 / 改写 / 2026 合规检查 | `xhs_copy` | **先读 `references/xhs_style_playbook.md`** + 读 `xiaohongshu-promo-studio/references/copywriting_compliance.md` + 可调用 `local_models.llm_client --role copywriting`（`tenet`） | `02_小红书/图文辅线/<run_id>/post.md`（或视频主线 `copywriting.md`） | `xhs` |
+| 小红书口播稿 / 提词器 / 视频脚本 | `xhs_script` | **先读 `references/xhs_style_playbook.md`** + 读 `xiaohongshu-promo-studio/SKILL.md` 与 `copywriting_compliance.md` + `local_models.llm_client --role copywriting` | `02_小红书/视频主线/<run_id>/oral_script.md` 等 | `xhs` |
+| 小红书 / 视频号封面设计 | `xhs_cover` | **小红书封面先读 `references/xhs_style_playbook.md`**（黑/深灰底+居中Logo+白绿红橙大字、无人脸/箭头/红框/圆圈/爆炸贴）+ `copywriting_compliance.md` + `local_models.image_client --platform xhs`（不满意切 `--quality high`）；视频号维持暖白笔记体区隔（`--platform sph`） | `02_小红书/<主线或辅线>/<run_id>/cover_*.png` | `xhs` |
 | 公众号小晚风格排版 / 转一键复制 HTML | `wechat_layout` | 读 `vendor/xiaowan-wechat-layout/SKILL.md`（模式 B）+ 运行 `.venv/bin/python publishers/wechat_html_renderer.py` | `03_微信公众号/<run_id>/article.md` + `wechat_paste.html` | `wechat` |
 | 公众号写稿 + 小晚排版全套 | `wechat_write` | 读 `vendor/xiaowan-wechat-layout/SKILL.md` + `local_models.llm_client --role copywriting` + `wechat_html_renderer.py` + `image_client --platform wechat` | `03_微信公众号/<run_id>/` | `wechat` |
 | X 长文写作 / 去 AI 味润色 | `x_write` | **先读 `references/x_article_writing_protocol.md`** + 读 `vendor/x-writing-agent/`（先输出「素材入账 + 角度与大纲」停下等确认）+ `local_models.llm_client --role copywriting` + **双闸门硬验收（`originality_quality_gate.py` + `scripts/x_article_style_gate.py`）** + `punk-cover` & `x_article_visual_playbook.md`（原生 `#` + `##` + `>` + 2,000–3,500 字 + Punk `21:9` 封面 + 每节 `4:3` 极简隐喻图） | `01_X推特长文/<run_id>/article.md` | `x` |
@@ -113,7 +113,8 @@ Workflow 2 完成后：
 
 2. **按环节类型执行内容工厂流程**：
    - **轻量单环节直通执行（如 `xhs_copy` / `wechat_layout` / `x_push` / `cover_any` / `xhs_script` / `wechat_write`）**：
-     无需拉起重型多 Agent 编排，直接在当前会话严格读取上表对应的规范文件（如 `copywriting_compliance.md`、`xiaowan-wechat-layout/SKILL.md`、`punk-cover/SKILL.md`），优先调用 `local_models.llm_client`（`tenet` 去 AI 味写作）与 `local_models.image_client`（`z-image-turbo` 默认出图 + `read_file` 验收不合格再用 `--quality high` 切换 `qwen-image-2.1-uncensored`；离线则回退宿主能力），并执行对应渲染/推送脚本，将成品写回 `target_dir`。
+     无需拉起重型多 Agent 编排，直接在当前会话严格读取上表对应的规范文件（如 **`references/xhs_style_playbook.md`**、`copywriting_compliance.md`、`xiaowan-wechat-layout/SKILL.md`、`punk-cover/SKILL.md`），优先调用 `local_models.llm_client`（`tenet` 去 AI 味写作）与 `local_models.image_client`（`z-image-turbo` 默认出图 + `read_file` 验收不合格再用 `--quality high` 切换 `qwen-image-2.1-uncensored`；离线则回退宿主能力），并执行对应渲染/推送脚本，将成品写回 `target_dir`。
+     - **小红书「工具书型（图文 & 视频）」铁律**：凡产出小红书内容，均默认遵循 **`references/xhs_style_playbook.md`**——标题约 `22` 字三段式并保留英文工具名、少问句直给结果、无花哨符号；封面固定黑/深灰底（暗纹或真实界面截图）+ 居中工具 Logo + 白主/绿强调/红橙对比大字（无人脸/箭头/红框/圆圈/爆炸贴）；视频纯录屏不露脸、白字黑边字幕、`0–30s` 先给结果再切对比数据卡、每 `10–20s` 交替、结尾数字表干货讲完就走（无点赞关注三连引导）。
      - **保原意约束**：排版与润色默认保留用户核心原意与信息点；若用户明确表示“正文已定稿不要改字”，则严格遵循模式 B，**绝不擅自删改正文句子**，仅做结构加标、HTML 渲染与合规风险提示。
    - **X 长文写作硬门禁（`x_write` 强制两段式确认 + 禁静默降级 + 双脚本验收）**：
      1. **必须先读 `references/x_article_writing_protocol.md`**，对齐字数、加粗、段落、标点与防刷分唯一口径。

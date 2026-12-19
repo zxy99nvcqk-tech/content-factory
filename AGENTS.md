@@ -76,8 +76,9 @@
      （如有封面追加 `--cover "<x_dir>/cover.png"`）。
 
 3. **小红书线**（输出目录：`<CONTENT_OUTPUT_ROOT>/02_小红书/<视频主线|图文辅线>/<run_id>/`）：
-   - **视频主线**：输出 `oral_script.md`（真人唠嗑口播稿）、`teleprompter.html`（离线滚动提词器）、`copywriting.md`（小红书 + 视频号双平台合规文案）及封面图。
-   - **图文辅线**：输出 `post.md`（高收藏图文脚本）、3:4 封面与信息卡片组图。
+   - 统一遵循 **`plugin/skills/produce/references/xhs_style_playbook.md`**（「工具书型 / 收藏高于点赞」默认风格：平均 `22` 字三段式标题、英文工具名保留、陈述结果少问句、无花哨符号；固定黑/深灰底+居中工具 Logo+白主/绿强调/红橙对比大字封面，无人脸/箭头/红框/圆圈/爆炸贴；视频纯录屏不露脸、白字黑边字幕、`0–30s` 先给成品再切对比数据卡、`10–20s` 交替、结尾数字表干货讲完就走无三连引导）。
+   - **视频主线**：输出 `oral_script.md`（工具书型口播与分镜脚本）、`teleprompter.html`（离线滚动提词器）、`copywriting.md`（小红书 + 视频号双平台合规文案）及封面图。
+   - **图文辅线**：输出 `post.md`（工具书型高收藏图文脚本）、3:4 封面与黑/深灰信息卡片组图。
 
 4. **微信公众号线**（输出目录：`<CONTENT_OUTPUT_ROOT>/03_微信公众号/<run_id>/`）：
    - 撰写深度长文 Markdown 保存至 `article.md`（使用 `**黑粗主判断**`、`` `橙色概念` ``、`__橙细下划线短动作__`、`## 大章标题 | EN LABEL` 标记）。
@@ -119,9 +120,9 @@ python scripts/init_dropin_run.py \
 | :--- | :--- | :--- | :--- |
 | `collect` | 仅跑 6 路采集与 `02_brief.md` | `00_情报与选题库/<run_id>/01_raw` | `brief` |
 | `brief_to_multi` | 自带素材跳过采集，直接走多线并发 | `00_情报与选题库/<run_id>/` | `brief` |
-| `xhs_copy` | 小红书文案排版与 2026 合规检查 | `02_小红书/<图文辅线\|视频主线>/<run_id>/` | `xhs` |
-| `xhs_script` | 小红书唠嗑口播稿与提词器 | `02_小红书/视频主线/<run_id>/` | `xhs` |
-| `xhs_cover` | 小红书 / 视频号封面图 | `02_小红书/<图文辅线\|视频主线>/<run_id>/` | `xhs` |
+| `xhs_copy` | 小红书文案排版与 2026 合规检查（先读 `plugin/skills/produce/references/xhs_style_playbook.md`） | `02_小红书/<图文辅线\|视频主线>/<run_id>/` | `xhs` |
+| `xhs_script` | 小红书工具书型口播脚本与提词器（先读 `xhs_style_playbook.md`） | `02_小红书/视频主线/<run_id>/` | `xhs` |
+| `xhs_cover` | 小红书黑底白绿红工具书封面（先读 `xhs_style_playbook.md`）/ 视频号暖白封面 | `02_小红书/<图文辅线\|视频主线>/<run_id>/` | `xhs` |
 | `wechat_layout` | 公众号小晚风格排版（模式 B，不改正文）+ HTML | `03_微信公众号/<run_id>/` | `wechat` |
 | `wechat_write` | 公众号深度撰稿 + 小晚排版 + 头图 | `03_微信公众号/<run_id>/` | `wechat` |
 | `x_write` | X 推特长文写作（先走 `references/x_article_writing_protocol.md` 素材入账+大纲确认 + 双闸门硬验收 `scripts/x_article_style_gate.py`） | `01_X推特长文/<run_id>/` | `x` |
