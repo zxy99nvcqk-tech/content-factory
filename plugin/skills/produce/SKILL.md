@@ -72,6 +72,7 @@ description: 生产力系统 V2（本地大模型 + 本地生图全链路）：�
 Workflow 2 完成后：
 1. 调用 **`open_content_studio(run_id="<run_id>")`** 在右侧辅屏自动打开/刷新「生产力系统 V2」控制面板，方便用户直接预览文稿、封面图、一键复制小晚同款公众号富文本或核验 Typefully 草稿回执；
 2. 同时附上 `~/Projects/cloud-ok/_内容生产/04_总览验收台/<run_id>_review.html`（或 `$CONTENT_OUTPUT_ROOT/04_总览验收台/<run_id>_review.html`）与各分类产出目录链接。
+3. **自动在 Finder 打开成品文件夹（硬要求）**：对本次产出的 X 文章、小红书图文/视频或公众号文章目录，交付前自动执行 `open "<对应成品目录>"`（在 macOS Finder 中弹出该目录，免去用户手动查找）。
 
 ---
 
@@ -134,4 +135,5 @@ Workflow 2 完成后：
 
 4. **联动侧边面板并直接交付成品**：
    - 调用 `open_content_studio(run_id="<run_id>", tab="<default_tab>")` 自动在右侧辅屏定位到对应平台标签页；
+   - **自动在 Finder 打开成品文件夹（硬要求）**：凡完成 X 文章、小红书图文/视频或公众号文章生产/修改，交付前必须执行 `open "<target_dir>"` 在 macOS Finder 中打开对应成品目录；
    - 在对话回复中**直接给出成品全文或核心结果**（方便用户即拿即用），附上落盘文件与 `review.html` 点击链接，并提示用户可随时基于同一个 `run_id` 继续接力下一环节（例如：“下一步如需配封面、转公众号排版或推 Typefully 草稿，直接告诉我即可沿用批次 `<run_id>` 继续制作”）。
